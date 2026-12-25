@@ -34,7 +34,7 @@ Analysis features for time-varying, terrain-heavy data; a faster, redesigned and
 - **Story reader**: a chapter list (table of contents), a progress bar instead of 31 dots, exit in the header.
 - **Measure**: undo (button, Backspace, Ctrl/Cmd+Z) and "Copy GeoJSON" of the measured path.
 - **Embed panel** generates code for the current view (JavaScript SDK or plain iframe), including an open story.
-- **Security**: story/SDK attribution strings are sanitised before MapLibre renders them as HTML (a crafted `?story=` link could otherwise run script on geojson.app); story source and credit links must be http(s); every `_`-prefixed internal property is stripped from protocol events, copies and the properties dialog (previously only `_fid`); remote GeoJSON over 25 MB is refused; `vercel.json` adds a Content-Security-Policy, `nosniff`, referrer and permissions policies and long-lived caching for hashed assets.
+- **Security**: story/SDK attribution strings are sanitised before MapLibre renders them as HTML (a crafted `?story=` link could otherwise run script on geojson.app); story source and credit links must be http(s); every `_`-prefixed internal property is stripped from protocol events, copies and the properties dialog (previously only `_fid`); remote GeoJSON over 25 MB is refused; `public/_headers` adds a Content-Security-Policy, `nosniff`, referrer and permissions policies and long-lived caching for hashed assets.
 
 ### Fixed
 - `stroke-width: 0` now hides line and polygon outlines instead of falling back to the default width.
