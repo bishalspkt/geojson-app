@@ -1,3 +1,4 @@
+import { readTextLimited } from '@/lib/read-text';
 import { SourceProvider, toFeatureCollection } from '../registry';
 
 export const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
@@ -35,10 +36,7 @@ export const geojsonUrlProvider: SourceProvider = {
     if (input.kind !== 'url') throw new Error('expected url input');
     const response = await fetch(input.url);
     if (!response.ok) throw new Error(`the server answered ${response.status}`);
-    const declared = Number(response.headers.get('content-length'));
-    if (declared > MAX_FILE_SIZE_BYTES) throw new Error('the file is larger than 25 MB');
-    const text = await response.text();
-    if (text.length > MAX_FILE_SIZE_BYTES) throw new Error('the file is larger than 25 MB');
+    const text = await readTextLimited(response, MAX_FILE_SIZE_BYTES, 'the file');
     let name = input.url.split('/').pop()?.split(/[?#]/)[0] || 'Remote data';
     try {
       name = decodeURIComponent(name);

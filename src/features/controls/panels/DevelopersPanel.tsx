@@ -7,8 +7,8 @@ import { useStoryStore } from '@/state/story-store';
 import { Segmented } from '@/components/ui/segmented';
 import { IconButton } from '@/components/ui/icon-button';
 import Panel from '../Panel';
+import { iframeSnippet, scriptSnippet } from './embed-snippet';
 
-const ORIGIN = 'https://geojson.app';
 const DOCS = 'https://github.com/bishalspkt/geojson-app/blob/main/docs/developers-api.md';
 
 function CopyButton({ text }: { text: string }) {
@@ -69,25 +69,8 @@ export default function DevelopersPanel() {
 
   // Built-in stories by slug, other same-origin ones as a site path (both work on geojson.app); others keep their full URL.
   const storyPath = storyUrl ? storyRefFor(storyUrl, window.location.origin) : null;
-  const script = `<div id="map" style="width:100%;height:480px"></div>
-<script src="${ORIGIN}/embed.js"></script>
-<script>
-  GeoJSONApp("create", {
-    element: "#map",
-    ${storyPath ? `story: "${storyPath}"` : 'geojson: "https://example.com/data.geojson"'},
-    center: [${center.join(', ')}],
-    zoom: ${zoom},
-    theme: "${theme}",
-    projection: "${projection}",
-    chrome: "minimal",
-  });
-</script>`;
-  const params = new URLSearchParams({ embed: '1', center: center.join(','), zoom: String(zoom), theme, projection });
-  if (storyPath) params.set('story', storyPath);
-  const iframe = `<iframe src="${ORIGIN}/?${params.toString()}"
-  width="100%" height="480" style="border:0;border-radius:12px"
-  loading="lazy" allow="fullscreen; clipboard-write" title="Map"></iframe>`;
-  const code = kind === 'script' ? script : iframe;
+  const view = { center, zoom, theme, projection, story: storyPath };
+  const code = kind === 'script' ? scriptSnippet(view) : iframeSnippet(view);
 
   return (
     <Panel panelId="developers" className="gap-4 p-3.5">

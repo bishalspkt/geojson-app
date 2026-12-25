@@ -221,7 +221,7 @@ test('an embed never opens a context menu with nothing in it', async ({ page }) 
   await closeMenu(page);
   await page.mouse.click(1240, 40, { button: 'right' }); // empty map
   await page.waitForTimeout(300);
-  await expect(page.getByRole('menu').filter({ hasNot: page.getByRole('menuitem') })).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveCount(0);
 });
 
 /** A page of its own: these tests break the app on purpose, so the fixture's "no errors logged" does not apply. */

@@ -5,7 +5,7 @@ A complete reference for embedding and programmatically controlling geojson.app 
 - **SDK script**: `https://geojson.app/embed.js`
 - **Global**: `window.GeoJSONApp`
 - **Current protocol version**: `1`
-- **Bundle size**: ~5 kB / ~2 kB gzipped
+- **Bundle size**: ~6 kB / ~2.4 kB gzipped
 
 ---
 
@@ -68,6 +68,8 @@ You can call `GeoJSONApp("create", ...)` **before** the script has loaded by ins
 </script>
 ```
 
+`/data.geojson` is a file on *your* site. The map fetches it from geojson.app's iframe, so your server must send `Access-Control-Allow-Origin` with it — see [GeoJSON Sources & CORS](#geojson-sources--cors).
+
 ---
 
 ## Quick Start
@@ -121,11 +123,20 @@ You can call `GeoJSONApp("create", ...)` **before** the script has loaded by ins
 
 Methods like `flyTo` can be called immediately after `create()`. They're internally **queued** until the iframe's `load` event fires, then dispatched in order. `instance.ready()` resolves at that same moment.
 
-You don't *have* to `await ready()` before calling commands — but doing so makes intent explicit and lets you handle initialisation failures with one `try/catch`.
+You don't *have* to `await ready()` before calling commands — but doing so makes intent explicit.
+
+The iframe is created with `loading="lazy"`: a map below the fold may not start loading, and so not become ready, until the reader scrolls near it. Queued commands wait for that.
 
 ### Timeouts
 
-Every method has a **5-second timeout**. If the iframe doesn't acknowledge within that window, the returned Promise rejects with an error whose `.code` is `"timeout"`. This protects host pages against a hung or detached iframe.
+Every method has a **5-second timeout** (60 seconds for `loadStory`), counted **from the moment the command is sent to the iframe**. If the iframe doesn't acknowledge within that window, the returned Promise rejects with an error whose `.code` is `"timeout"`. This protects host pages against a hung or detached iframe.
+
+There is no timeout before that moment. A command queued before `ready()` — and `ready()` itself — stays pending until the map has loaded, however long that takes, or until you call `destroy()`, which rejects it with `"destroyed"`. If your page must not wait forever (offline readers, a blocked iframe), race it against your own limit:
+
+```ts
+const limit = new Promise((_, reject) => setTimeout(() => reject(new Error("map did not load")), 20_000));
+await Promise.race([map.ready(), limit]);
+```
 
 ### Cross-origin safety
 
@@ -142,10 +153,10 @@ Creates a map instance inside `options.element` and returns an `EmbedInstance`.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `element` | `string \| HTMLElement` | **required** | CSS selector or DOM node to mount into. |
-| `geojson` | `string` | — | URL to a GeoJSON file (`Feature` or `FeatureCollection`). Auto-loaded after init. |
-| `story` | `string` | — | A [story](stories.md) to open after init: a built-in story's name (`"bhotekoshi-2026"`) or a story document URL. |
+| `geojson` | `string` | — | URL to a GeoJSON file (`Feature` or `FeatureCollection`). Auto-loaded after init. Relative URLs resolve against your page, except `/samples/…` and `/stories/…`, which are geojson.app's own folders. The file needs a [CORS header](#geojson-sources--cors), also on your own site. |
+| `story` | `string` | — | A [story](stories.md) to open after init: a built-in story's name (`"bhotekoshi-2026"`) or a story document URL. Relative URLs resolve against your page, except `/stories/…`, which is geojson.app's own story folder. |
 | `chapter` | `number \| string` | `0` | Initial story chapter (index or chapter id). |
-| `center` | `[lng, lat]` | `[105, -5]` | Initial map center. |
+| `center` | `[lng, lat]` | `[105, -5]` | Initial map center. Ignored, with a console warning, if `lat` is outside ±90 (usually the two are swapped). |
 | `zoom` | `number` | `2.8` | Initial zoom (0–22). |
 | `theme` | `MapTheme` | `"light"` | One of `"light"`, `"dark"`, `"white"`, `"grayscale"`, `"black"`. |
 | `projection` | `"mercator" \| "globe"` | `"mercator"` | Map projection. |
@@ -153,8 +164,8 @@ Creates a map instance inside `options.element` and returns an `EmbedInstance`.
 | `chrome` | `"full" \| "minimal" \| "none"` | `"minimal"` (embed) | UI to show. See [Chrome & Attribution](#chrome--attribution). |
 | `attribution` | `"visible" \| "compact"` | `"visible"` (or `"compact"` when `chrome: "none"`) | Style of the OSM/Protomaps attribution. |
 | `controls` | `boolean` | `false` | **Deprecated.** `true` ≡ `chrome: "full"`. |
-| `width` | `string` | `"100%"` | CSS width for the iframe. |
-| `height` | `string` | `"100%"` | CSS height for the iframe. |
+| `width` | `string` | `"100%"` | CSS width for the iframe, at most that of its container. |
+| `height` | `string` | `"100%"` | CSS height for the iframe. A container with a height of its own is never exceeded. |
 
 ### Return value
 
@@ -188,7 +199,7 @@ Notes:
 
 ## `EmbedInstance` Reference
 
-All methods (except `destroy`) are **async** and return Promises. All reject after 5 s with `{ code: "timeout" }` if the iframe doesn't respond.
+All methods (except `destroy`, `on` and `off`) are **async** and return Promises. Once sent, a command rejects with `{ code: "timeout" }` if the iframe doesn't respond within 5 s (60 s for `loadStory`); see [Timeouts](#timeouts) for commands issued before the map is ready.
 
 ```ts
 type EmbedInstance = {
@@ -242,7 +253,7 @@ The created iframe DOM node. You generally shouldn't modify it directly, but it'
 
 #### `destroy(): void`
 
-Tears down the iframe, removes event listeners, clears the resize observer, and rejects all pending Promises with `{ code: "destroyed" }`. Idempotent.
+Tears down the iframe, removes event listeners, and rejects all pending Promises with `{ code: "destroyed" }`, including commands still queued for `ready()`. Idempotent.
 
 ```ts
 const map = GeoJSONApp("create", { element: "#map" });
@@ -252,7 +263,7 @@ map.destroy();
 
 #### `ready(): Promise<void>`
 
-Resolves once the iframe's MapLibre map fires `load`. Commands called before `ready()` are buffered and dispatched in order after `load`. Rejects with `{ code: "destroyed" }` if you destroy before `load`.
+Resolves once the iframe's `load` event fires (see [Events](#events)). Commands called before `ready()` are buffered and dispatched in order after `load`. Rejects with `{ code: "destroyed" }` if you destroy before `load`; it has no timeout.
 
 ```ts
 await map.ready();
@@ -331,8 +342,10 @@ await map.setProjection("globe");
 Replaces the primary data layer with the given GeoJSON. Accepts:
 
 - a `FeatureCollection`
-- a single `Feature` (wrapped automatically)
-- a stringified JSON of either of the above
+- a single `Feature` or a bare geometry (wrapped automatically)
+- a stringified JSON of any of the above
+
+A feature whose geometry is a `GeometryCollection` becomes one feature per geometry in it, each with the same `properties`. `featureCount`, `click` events and copied features are about those parts.
 
 After loading, the map auto-fits the new bounds.
 
@@ -347,14 +360,15 @@ await map.setGeoJSON({
 });
 ```
 
-#### `addLayer({ id, data, paint? }): Promise<void>`
+#### `addLayer({ id, data, name?, paint? }): Promise<void>`
 
 Adds a named overlay layer alongside the primary data. Useful for layering hover heatmaps, route lines, or pinned markers on top of an existing dataset.
 
 | Field | Type | Description |
 |---|---|---|
-| `id` | `string` | Unique layer id. Re-using an id replaces the existing layer. |
-| `data` | `FeatureCollection \| Feature` | Layer data. |
+| `id` | `string` | Unique layer id, any text. Re-using an id replaces the existing layer. |
+| `data` | `FeatureCollection \| Feature` | Layer data, read as in `setGeoJSON`. |
+| `name` | `string` _(optional)_ | Display name in the layers panel and `listLayers`. Defaults to `id`. |
 | `paint` | `Record<string, unknown>` _(optional)_ | MapLibre paint spec to merge over the defaults. See [Layer paint spec](#layer-paint-spec). |
 
 ```ts
@@ -367,7 +381,7 @@ await map.addLayer({
 
 #### `removeLayer(id): Promise<void>`
 
-Removes a layer previously added with `addLayer`.
+Removes a layer previously added with `addLayer`, or any other layer by its id from `listLayers`. An id that isn't on the map is ignored.
 
 ```ts
 await map.removeLayer("route");
@@ -477,7 +491,7 @@ Tile URLs must be `http(s)` and CORS-enabled. A `cog` must be an RGB GeoTIFF in 
 
 #### `removeImagery(id)` / `listImagery(): Promise<ImageryInfo[]>`
 
-`ImageryInfo` is `{ id, name, origin, visible, opacity }`.
+`ImageryInfo` is `{ id, name, origin, visible, opacity }`; `id` is the one you gave `addImagery`, or the internal id of imagery added in the app. `removeImagery` and `setCompare` accept either; removing an id that isn't on the map is ignored.
 
 ### Terrain
 
@@ -505,6 +519,8 @@ await map.setTime({
 await map.setTime({ enabled: false });
 ```
 
+While the timeline is on, options you leave out keep their value, so `setTime({ playing: true })` is all a play button needs; `captions: []` removes the captions, and so does a new `start`/`end` range without captions of its own. `enabled: false` turns the timeline off and drops `follow` and `captions`, but keeps the `start`/`end` range for when you turn it on again. `start: null, end: null` (additive) releases the range, so that it follows the data again.
+
 `follow.maxViewSpeed` (additive) slows the timeline while the tracked head would cross more than that fraction of the view per second. `captions` (additive) show short narration above the timeline as the playhead passes each time. Times accept ISO-8601 strings, `YYYY`, `YYYY-MM`, or epoch ms. Layers participate via time properties (`time`, `date`, `start`/`end`, … auto-detected) or per-vertex `coordTimes` on lines (animated tracks) — see [stories.md](stories.md#time-in-data-any-layer-not-just-stories).
 
 ### Compare
@@ -522,7 +538,7 @@ await map.setCompare({ enabled: false });
 
 #### `loadStory(url, chapter?): Promise<StoryInfo>`
 
-Opens a [story](stories.md) (built-in name or document URL) and returns `{ title, chapters: [{ id, title }] }` once its opening chapter is shown; other layers load as chapters are visited. Allows 60 s (stories fetch several layers).
+Opens a [story](stories.md) (built-in name or document URL, resolved like the `story` option) and returns `{ title, chapters: [{ id, title }] }` once its opening chapter is shown; other layers load as chapters are visited. Allows 60 s (stories fetch several layers).
 
 #### `setStoryChapter(chapter): Promise<void>`
 
@@ -554,10 +570,10 @@ Removes a previously-registered listener for the exact `cb` reference.
 
 | Event | Payload | When it fires |
 |---|---|---|
-| `load` | _(none)_ | Once, when the iframe's MapLibre map emits `load`. |
+| `load` | _(none)_ | Once, when the iframe's MapLibre map emits `load` (its first view has drawn). If basemap tiles are slow, no later than 3 seconds after the map can take commands. |
 | `move` | `{ center, zoom, bearing, pitch }` | While the camera is animating or being dragged. Throttled to ~60 fps via `requestAnimationFrame`. |
 | `moveend` | `{ center, zoom, bearing, pitch, bounds }` | Once the camera settles. `bounds` is `[[lng, lat], [lng, lat]]`. |
-| `click` | `{ lngLat, features }` | On a map click. `features` lists overlay features (uploaded GeoJSON + `addLayer` layers, **basemap features excluded**). Each is a standard GeoJSON `Feature` with `geometry` and `properties` — your properties as loaded; the app's internal `_`-prefixed bookkeeping keys are never included. |
+| `click` | `{ lngLat, features }` | On a map click. `features` lists overlay features (uploaded GeoJSON + `addLayer` layers, **basemap features excluded**). Each feature is listed once, topmost first, as a standard GeoJSON `Feature` with the `geometry`, `properties` and `id` (additive; only if yours had one) it was loaded with; the app's internal `_`-prefixed bookkeeping keys are never included. The whole geometry is sent with every click, so keep very detailed shapes simplified. |
 | `theme:change` | `{ theme }` | After `setTheme` succeeds. |
 | `projection:change` | `{ projection }` | After `setProjection` succeeds. |
 | `error` | `{ code, message, where }` | A command failed (`where` is the method name), or the map couldn't start (`code` is `load_failed`, `where` is `map` or `bridge`; `load` won't follow). |
@@ -680,8 +696,8 @@ Methods reject with `Error` objects that carry a `.code` property. The `error` e
 
 | `code` | Meaning |
 |---|---|
-| `timeout` | The iframe didn't respond within 5 seconds. The map may be hung, the iframe may be detached, or the worker may have crashed. |
-| `destroyed` | The instance was destroyed before the command resolved (or before `ready()` resolved). |
+| `timeout` | The iframe didn't respond within 5 seconds of being sent the command. The map may be hung, the iframe may be detached, or the worker may have crashed. |
+| `destroyed` | The instance was destroyed before the command (sent or still queued) or `ready()` resolved. |
 | `detached` | The iframe has no `contentWindow` (typically removed from the DOM). |
 | `postmessage_failed` | The underlying `postMessage` call threw — usually a serialization issue (e.g. non-cloneable values in `args`). |
 | `method_failed` | The command was received but the iframe rejected it. The `.message` describes the cause (validation error, unknown method, runtime exception). |
@@ -757,6 +773,7 @@ document.addEventListener("keydown", async (e) => {
 ### Click → detail panel
 
 ```ts
+// A file on your site; its response needs Access-Control-Allow-Origin.
 const map = GeoJSONApp("create", { element: "#map", geojson: "/clusters.geojson" });
 await map.ready();
 
@@ -797,6 +814,7 @@ sync(b, a);
 <div id="map" style="aspect-ratio: 16/9; max-width: 800px;"></div>
 <script src="https://geojson.app/embed.js"></script>
 <script>
+  // A file on your site; its response needs Access-Control-Allow-Origin.
   GeoJSONApp("create", { element: "#map", geojson: "/cities.geojson" });
 </script>
 ```
@@ -805,11 +823,13 @@ sync(b, a);
 
 ## GeoJSON Sources & CORS
 
-The iframe fetches `options.geojson` and `setGeoJSON` URLs *client-side*. The hosting server must allow it:
+The iframe fetches the `geojson` option *client-side* (`setGeoJSON` takes the data itself, not a URL). The hosting server must allow it:
 
 ```
 Access-Control-Allow-Origin: *
 ```
+
+That includes files on your own site: the iframe runs on geojson.app, so `geojson: "/data.geojson"` is a cross-origin request to your server. geojson.app is served over https, so the file must be too; only `http://localhost` is exempt, for development.
 
 For GitHub-hosted files, use the **raw** URL:
 
@@ -821,6 +841,9 @@ Supported shapes:
 
 - `FeatureCollection` — standard.
 - `Feature` — single feature; auto-wrapped into a `FeatureCollection`.
+- A bare geometry (`Point`, `Polygon`, …) — auto-wrapped into a `Feature` without properties.
+
+Geometry collections are split into one feature per geometry (see [`setGeoJSON`](#setgeojsondata-promisevoid)).
 
 When you pass a parsed object to `setGeoJSON` directly, no fetch is needed — the data crosses the iframe boundary via `structuredClone`. Empirically, this scales to ~50k point features; if you need more, host a file and pass its URL via the `geojson` option or via a URL parameter.
 
@@ -834,7 +857,7 @@ Features can self-describe their styling using [simplestyle-spec](https://github
 |---|---|---|
 | `marker-color` | `Point`, `MultiPoint` | Fill color. |
 | `marker-size` | `Point`, `MultiPoint` | `"small" \| "medium" \| "large"`. |
-| `marker-symbol` | `Point`, `MultiPoint` | Maki icon name or a single character. |
+| `marker-symbol` | `Point`, `MultiPoint` | Maki icon name, or a letter or number (up to 99) drawn as text. |
 | `stroke` | line + polygon | Outline color. |
 | `stroke-width` | line + polygon | Outline width in pixels. |
 | `stroke-opacity` | line + polygon | Outline opacity 0–1. |
@@ -924,6 +947,7 @@ interface FitBoundsArgs {
 interface AddLayerArgs {
   id: string;
   data: string | object;          // FeatureCollection | Feature
+  name?: string;
   paint?: Record<string, unknown>;
 }
 
@@ -974,7 +998,7 @@ declare global {
 ## Browser Support
 
 - Modern evergreen browsers: Chrome, Firefox, Safari, Edge.
-- Requires: `postMessage`, `ResizeObserver`, `Promise`, `URLSearchParams`, `crypto.randomUUID` (falls back to a deterministic v4 generator on older browsers).
+- Requires: `postMessage`, `Promise`, `URLSearchParams`, `crypto.randomUUID` (falls back to a deterministic v4 generator on older browsers).
 - Mobile Safari and Chrome on Android are supported. The `globe` projection requires WebGL2; on devices without WebGL2 the projection falls back to `mercator`.
 - The iframe enables `allow="geolocation; clipboard-write"` and `allowfullscreen`.
 

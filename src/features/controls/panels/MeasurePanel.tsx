@@ -5,7 +5,7 @@ import type { MeasurePoint } from '@/types';
 import { useToolsStore } from '@/state/tools-store';
 import { useMapStore } from '@/state/map-store';
 import { notify } from '@/state/notify-store';
-import { track } from '@/lib/analytics';
+import { mapRegion, track } from '@/lib/analytics';
 import { copyText } from '@/lib/clipboard';
 import { keyBelongsToFocus } from '@/lib/keys';
 import Panel from '../Panel';
@@ -29,13 +29,7 @@ export default function MeasurePanel() {
   const prevCount = useRef(points.length);
   useEffect(() => {
     if (prevCount.current === 0 && points.length === 1) {
-      const center = useMapStore.getState().map?.getCenter();
-      track('measure_started', {
-        start_lat: points[0].lat,
-        start_lng: points[0].lng,
-        map_center_lat: center?.lat ?? null,
-        map_center_lng: center?.lng ?? null,
-      });
+      track('measure_started', mapRegion(useMapStore.getState().map?.getCenter()));
     }
     prevCount.current = points.length;
   }, [points]);

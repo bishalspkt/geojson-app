@@ -10,6 +10,17 @@ describe('externalFeature', () => {
     expect(f).toEqual({ type: 'Feature', geometry: { type: 'Point', coordinates: [1, 2] }, properties: { name: 'A', count: 3 } });
   });
 
+  it('gives back the id the feature was loaded with', () => {
+    const geometry = { type: 'Point', coordinates: [1, 2] };
+    expect(externalFeature({ geometry, properties: { name: 'A', _fid: 'L1/0', _sourceId: 0 } })).toEqual({
+      type: 'Feature',
+      id: 0,
+      geometry,
+      properties: { name: 'A' },
+    });
+    expect(externalFeature({ geometry, properties: { _fid: 'L1/0' } })).not.toHaveProperty('id');
+  });
+
   it('tolerates missing properties', () => {
     expect(withoutInternalProperties(null)).toEqual({});
     expect(withoutInternalProperties(undefined)).toEqual({});

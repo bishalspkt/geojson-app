@@ -6,7 +6,7 @@
 export interface SimplestylePoint {
   'marker-color'?: string;
   'marker-size'?: 'small' | 'medium' | 'large';
-  'marker-symbol'?: string;
+  'marker-symbol'?: string | number;
 }
 
 export interface SimplestyleLine {

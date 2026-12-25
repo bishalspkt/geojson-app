@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { RichText } from './rich-text';
 import { Chart } from './charts';
 import { FEATURED_STORIES } from './featured';
+import { builtInStory } from '@/stories/ref';
 
 /** ← / → step through chapters (outside fields and sliders). */
 function useChapterKeys(story: StoryDocument | null, index: number) {
@@ -194,7 +195,9 @@ export default function StoryPanel() {
 
   const chapter = story?.chapters[index];
   useEffect(() => {
-    if (story && chapter) track('story_chapter_viewed', { story: story.title, chapter: chapter.id, index });
+    if (!story || !chapter) return;
+    const slug = builtInStory(useStoryStore.getState().url, window.location.origin);
+    track('story_chapter_viewed', { story: slug ?? 'external', chapter: slug && chapter.id, index });
   }, [story, chapter, index]);
 
   // Back to the top of the reader on chapter change.

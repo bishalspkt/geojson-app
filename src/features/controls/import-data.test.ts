@@ -109,6 +109,7 @@ describe('importing over an open story', () => {
   it.each([
     ['invalid JSON', '{ not json'],
     ['another JSON document', { hello: 'world' }],
+    ['a collection without features', { type: 'FeatureCollection' }],
   ])('keeps the story when the file is %s', async (_, body) => {
     await openStory();
     const text = typeof body === 'string' ? body : JSON.stringify(body);

@@ -27,7 +27,7 @@ export function withTimeProperties(features: IdentifiedFeature[], cfg: TemporalC
   return features.map((f) => {
     const iv = featureInterval(f, cfg);
     if (!iv) return f;
-    const isTrack = !!cfg.coordTimesField && trackParts(f, cfg.coordTimesField) !== null;
+    const isTrack = !!cfg.coordTimesField && trackParts(f, cfg.coordTimesField, cfg.epochMs) !== null;
     return {
       ...f,
       properties: { ...f.properties, _t0: iv[0], _t1: iv[1], ...(isTrack ? { _trk: 1 } : {}) },
@@ -72,6 +72,7 @@ export function combineFilters(
  * instead of every frame.
  */
 export function quantizeForFilter(time: RenderTime, steps = 400): number {
+  if (time.t >= time.extent[1]) return time.t; // rounding must not end a step short of the last event
   const span = Math.max(1, time.extent[1] - time.extent[0]);
   const step = span / steps;
   return time.extent[0] + Math.floor((time.t - time.extent[0]) / step) * step;
@@ -147,7 +148,7 @@ export function buildTrackEntries(features: IdentifiedFeature[], cfg: TemporalCo
   if (!cfg.coordTimesField) return [];
   const out: TrackEntry[] = [];
   for (const f of features) {
-    const parts = trackParts(f, cfg.coordTimesField);
+    const parts = trackParts(f, cfg.coordTimesField, cfg.epochMs);
     if (!parts) continue;
     const w = Number(f.properties?.['stroke-width']);
     out.push({ fid: f.id, parts, width: Number.isFinite(w) && w > 0 ? w : null });

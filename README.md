@@ -54,7 +54,7 @@ npm run lint       # ESLint, zero-warnings policy
 npm run preview    # preview the production build
 ```
 
-Requires Node ≥ 22.12 (`.nvmrc`: 24). CI runs lint + test + build + the initial-load budget + an embed-size guard on every PR. All docs are indexed in **[docs/](docs/README.md)**; changes are tracked in the **[CHANGELOG](CHANGELOG.md)**.
+Requires Node 26 (`.nvmrc`); 24 also works. CI runs lint + test + build + the initial-load budget + an embed-size guard on every PR. All docs are indexed in **[docs/](docs/README.md)**; changes are tracked in the **[CHANGELOG](CHANGELOG.md)**.
 
 ## Architecture in one paragraph
 

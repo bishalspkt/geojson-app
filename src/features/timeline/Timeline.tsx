@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Clock, History, Pause, Play, SkipBack, X } from 'lucide-react';
 import { featureInterval } from '@/core/time/temporal';
+import { displayTimeZone } from '@/core/time/render-time';
 import { formatDuration, formatInstant, granularityFor } from '@/core/time/format';
 import { useLayersStore } from '@/state/layers-store';
 import { useTimeStore, type TimeCaption } from '@/state/time-store';
@@ -17,6 +18,12 @@ const SPEEDS = [0.5, 1, 2, 4];
 const BINS = 90;
 /** How long a caption stays up after the playhead passes it (real time). */
 const CAPTION_HOLD_MS = 7000;
+
+/** The zone for labels: the one set by a story or the SDK, UTC for data with dates only, else the viewer's. */
+function useDisplayTimeZone(): string | null {
+  const timeZone = useTimeStore((s) => s.timeZone);
+  return useLayersStore((s) => displayTimeZone(s.layers, timeZone));
+}
 
 /** Counts of feature start times per bin across the extent (the scrubber's backdrop). */
 function useHistogram(extent: [number, number] | null): number[] {
@@ -85,7 +92,7 @@ const Histogram = memo(function Histogram({ bins, progress }: { bins: number[]; 
 function Caption({ span }: { span: number }) {
   const current = useTimeStore((s) => s.current);
   const captions = useTimeStore((s) => s.captions);
-  const timeZone = useTimeStore((s) => s.timeZone);
+  const timeZone = useDisplayTimeZone();
   const caption = useActiveCaption(captions, current);
   if (!caption) return null;
   return (
@@ -106,7 +113,7 @@ function Caption({ span }: { span: number }) {
 /** The current instant and the playback-rate note. */
 function Readout({ span }: { span: number }) {
   const current = useTimeStore((s) => s.current);
-  const timeZone = useTimeStore((s) => s.timeZone);
+  const timeZone = useDisplayTimeZone();
   const playing = useTimeStore((s) => s.playing);
   const pace = useTimeStore((s) => s.pace);
   const duration = useTimeStore((s) => s.duration);
@@ -131,7 +138,7 @@ function Readout({ span }: { span: number }) {
 function Scrubber({ extent }: { extent: [number, number] }) {
   const current = useTimeStore((s) => s.current);
   const captions = useTimeStore((s) => s.captions);
-  const timeZone = useTimeStore((s) => s.timeZone);
+  const timeZone = useDisplayTimeZone();
   const histogram = useHistogram(extent);
   const span = Math.max(1, extent[1] - extent[0]);
   const progress = Math.min(1, Math.max(0, (current - extent[0]) / span));
@@ -182,7 +189,7 @@ export default function Timeline() {
   const playing = useTimeStore((s) => s.playing);
   const speed = useTimeStore((s) => s.speed);
   const window_ = useTimeStore((s) => s.window);
-  const timeZone = useTimeStore((s) => s.timeZone);
+  const timeZone = useDisplayTimeZone();
   const storyOpen = useStoryStore((s) => s.status === 'ready');
   const sheetBottom = useUiStore((s) => s.viewInsets.bottom);
   const mobile = useIsMobile();

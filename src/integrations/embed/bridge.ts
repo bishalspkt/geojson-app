@@ -1,7 +1,10 @@
+import type { Feature } from 'geojson';
 import type * as maplibregl from 'maplibre-gl';
-import { useLayersStore } from '@/state/layers-store';
+import type { DataLayer, FeatureId } from '@/types';
+import { findFeature, useLayersStore } from '@/state/layers-store';
 import { useSettingsStore } from '@/state/settings-store';
 import { useStoryStore } from '@/state/story-store';
+import { useUiStore } from '@/state/ui-store';
 import { whenMapReady } from '@/state/map-store';
 import { queryDataFeatures } from '@/core/layers/interactions';
 import { executeCommand } from '../executor';
@@ -58,6 +61,18 @@ function emit(target: Window, event: EmbedEventName, payload?: unknown) {
   send(target, { source: PROTOCOL_SOURCE, v: PROTOCOL_VERSION, event, payload });
 }
 
+/**
+ * The features behind a click, each once and as it was loaded. MapLibre
+ * answers with what it drew: clipped to tiles, rounded, without altitude, and
+ * repeated where tiles overlap.
+ */
+export function clickedFeatures(layers: DataLayer[], hits: { properties: Record<string, unknown> | null }[]): Feature[] {
+  const ids = new Set(hits.map((h) => h.properties?._fid as FeatureId));
+  return [...ids].flatMap((fid) => {
+    const hit = findFeature(layers, fid);
+    return hit ? externalFeature(hit.feature) : [];
+  });
+}
 
 /**
  * The in-iframe half of the embed protocol: receives commands from the host
@@ -133,15 +148,16 @@ export function startEmbedBridge(): () => void {
 
       const onClick = (e: maplibregl.MapMouseEvent) => {
         // Only surface data-layer features, never the basemap.
-        const features = queryDataFeatures(m, useLayersStore.getState().layers, e.point).map(
-          externalFeature,
-        );
+        const layers = useLayersStore.getState().layers;
+        const features = clickedFeatures(layers, queryDataFeatures(m, layers, e.point));
         emit(parent, 'click', { lngLat: [e.lngLat.lng, e.lngLat.lat] as LngLat, features });
       };
 
       m.on('move', onMove);
       m.on('moveend', onMoveEnd);
       m.on('click', onClick);
+      // The camera may already have moved to the page's own data, before anyone could hear it.
+      if (useUiStore.getState().focusRequest && !m.isMoving()) onMoveEnd();
       cleanups.push(() => {
         m.off('move', onMove);
         m.off('moveend', onMoveEnd);

@@ -9,6 +9,9 @@ import { getTool } from '@/extensions/tools/registry';
 import type { EmbedConfig } from '@/integrations/embed/params';
 import { DEFAULT_CENTER, DEFAULT_ZOOM } from '@/integrations/embed/params';
 
+/** How long `ready` (the embed `load` event) waits for a slow basemap to finish its first view. */
+const READY_WAIT_MS = 3000;
+
 /**
  * Everything that needs MapLibre, loaded as its own chunk: the page shell
  * (logo, search, toolbar) renders while MapLibre and the engine download
@@ -20,9 +23,10 @@ export function mountMap(
   { onMove }: { onMove: (map: maplibregl.Map) => void },
 ): () => void {
   configureMapLibre();
+  const { theme } = useSettingsStore.getState();
   const map = new maplibregl.Map({
     container,
-    style: buildBasemapStyle(useSettingsStore.getState().theme),
+    style: buildBasemapStyle(theme),
     center: embed.enabled ? embed.center : DEFAULT_CENTER,
     zoom: embed.enabled ? embed.zoom : DEFAULT_ZOOM,
     interactive: embed.interactive,
@@ -48,17 +52,32 @@ export function mountMap(
   map.on('move', move);
 
   let stopEngine: (() => void) | undefined;
-  map.on('load', () => {
-    stopEngine = startMapEngine(map, {
-      embedEnabled: embed.enabled,
-      contextMenu: !embed.enabled || (embed.interactive && embed.chrome !== 'none'),
-      clickOpensContextMenu: embed.enabled && embed.interactive,
-      resolveTool: getTool,
-    });
+  let readyTimer: ReturnType<typeof setTimeout> | undefined;
+  const ready = () => {
+    clearTimeout(readyTimer);
     setReady(true);
+  };
+  // Not 'load': that waits for every basemap tile in view, and a slow tile server
+  // would hold back the user's own data. Once: theme swaps fire 'style.load' again.
+  map.once('style.load', () => {
+    try {
+      stopEngine = startMapEngine(map, {
+        theme,
+        embedEnabled: embed.enabled,
+        contextMenu: !embed.enabled || (embed.interactive && embed.chrome !== 'none'),
+        clickOpensContextMenu: embed.enabled && embed.interactive,
+        resolveTool: getTool,
+      });
+    } catch (err) {
+      reportError(err); // MapLibre swallows what a 'style.load' listener throws
+      return;
+    }
+    map.once('load', ready);
+    readyTimer = setTimeout(ready, READY_WAIT_MS);
   });
 
   return () => {
+    clearTimeout(readyTimer);
     stopEngine?.();
     map.off('move', move);
     setMap(null);

@@ -53,7 +53,7 @@ Creates a new map instance inside the specified element and returns an `EmbedIns
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `element` | `string \| HTMLElement` | _(required)_ | CSS selector or DOM element to mount the map into. |
-| `geojson` | `string` | — | URL to a GeoJSON file (`FeatureCollection` or `Feature`). |
+| `geojson` | `string` | — | URL to a GeoJSON file (`FeatureCollection` or `Feature`). Relative URLs resolve against your page. The file needs a [CORS header](#cors-requirements), also on your own site. |
 | `center` | `[lng, lat]` | `[105, -5]` | Initial map center as `[longitude, latitude]`. |
 | `zoom` | `number` | `2.8` | Initial zoom level (0–22). |
 | `theme` | `string` | `"light"` | `"light"`, `"dark"`, `"white"`, `"grayscale"`, `"black"`. |
@@ -77,7 +77,7 @@ Use `"none"` when your host page provides its own UI and only wants a basemap ca
 
 ## Imperative API
 
-`GeoJSONApp("create", ...)` returns an `EmbedInstance`. All methods are async — they round-trip through `postMessage` and reject with a typed error if the iframe doesn't ack within **5 seconds**. Commands issued before `ready()` resolves are queued and dispatched once the map's `load` event fires.
+`GeoJSONApp("create", ...)` returns an `EmbedInstance`. All methods are async — they round-trip through `postMessage` and reject with a typed error if the iframe doesn't ack within **5 seconds** of being sent the command. Commands issued before `ready()` resolves are queued and dispatched once the map's `load` event fires; they wait as long as that takes (a map below the fold loads when the reader scrolls near it), or until `destroy()` rejects them. See [Timeouts](developers-api.md#timeouts).
 
 ```ts
 type EmbedInstance = {
@@ -102,6 +102,7 @@ type EmbedInstance = {
   setGeoJSON(data: string | GeoJSON.FeatureCollection | GeoJSON.Feature): Promise<void>;
   addLayer(spec: { id: string;
                    data: GeoJSON.FeatureCollection | GeoJSON.Feature;
+                   name?: string;
                    paint?: Record<string, unknown> }): Promise<void>;
   removeLayer(id: string): Promise<void>;
   clearLayers(): Promise<void>;
@@ -129,7 +130,7 @@ type EmbedInstance = {
 | `load` | _none_ | Fires once when the map is initialised. |
 | `move` | `{ center, zoom, bearing, pitch }` | Throttled to ~60fps. |
 | `moveend` | `{ center, zoom, bearing, pitch, bounds }` | Fires after camera settles. |
-| `click` | `{ lngLat, features }` | `features` are the GeoJSON features at the click point (basemap excluded). |
+| `click` | `{ lngLat, features }` | `features` are the GeoJSON features at the click point as you loaded them, each once (basemap excluded). |
 | `theme:change` | `{ theme }` | Fires when the active theme changes. |
 | `projection:change` | `{ projection }` | Fires when the active projection changes. |
 | `error` | `{ code, message, where }` | Fires for failed commands, and with code `load_failed` when the map can't start. |
@@ -211,6 +212,7 @@ setInterval(async () => {
 ### Multiple maps on one page
 
 ```js
+// Files on your site; their responses need Access-Control-Allow-Origin.
 const a = GeoJSONApp("create", { element: "#map-a", geojson: "/a.geojson" });
 const b = GeoJSONApp("create", { element: "#map-b", geojson: "/b.geojson", theme: "dark" });
 ```
@@ -259,7 +261,7 @@ When a map is embedded:
 
 ## CORS Requirements
 
-The GeoJSON URL is fetched client-side. The server hosting the file must include CORS headers:
+The GeoJSON URL is fetched client-side by the iframe, which runs on geojson.app. The server hosting the file — your own included — must send a CORS header:
 
 ```
 Access-Control-Allow-Origin: *
