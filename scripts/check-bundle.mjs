@@ -46,17 +46,17 @@ const rows = [...mapReady].map((f) => [f, gz(f)]).sort((a, b) => b[1] - a[1]);
 for (const [f, size] of rows.slice(0, 8)) console.log(`${(size / 1024).toFixed(1).padStart(7)} kB  ${f}${shell.has(f) ? '' : '  (map runtime)'}`);
 const shellKb = sum(shell);
 const readyKb = sum(mapReady);
-console.log(`fetched up front (UI + MapLibre preloads): ${shellKb.toFixed(1)} kB in ${shell.size} files`);
-console.log(`initial load (map ready): ${readyKb.toFixed(1)} kB gzipped in ${mapReady.size} files, budget ${budgetKb} kB`);
 const vendor = path.join(dist, 'vendor');
 const workers = fs.readdirSync(vendor, { recursive: true }).filter((f) => f.endsWith('-worker.mjs'));
 const workerKb = sum(workers.map((f) => path.join('vendor', f)));
-console.log(`map worker: ${workerKb.toFixed(1)} kB gzipped, budget ${workerBudgetKb} kB (total with the initial load: ${(readyKb + workerKb).toFixed(1)} kB)`);
+console.log(`fetched up front (UI + MapLibre preloads): ${shellKb.toFixed(1)} kB in ${shell.size} files`);
+console.log(`initial load (map ready): ${readyKb.toFixed(1)} kB gzipped in ${mapReady.size} files, budget ${budgetKb} kB`);
 if (!runtimeChunk) console.warn('::warning::no map-runtime chunk found — did the map stop being code-split?');
 if (readyKb > budgetKb) {
   console.error(`::error::initial load ${readyKb.toFixed(1)} kB exceeds the ${budgetKb} kB budget — lazy-load the new code (see docs/architecture.md, "Performance")`);
   process.exitCode = 1;
 }
+console.log(`map worker: ${workerKb.toFixed(1)} kB gzipped, budget ${workerBudgetKb} kB (total with the initial load: ${(readyKb + workerKb).toFixed(1)} kB)`);
 if (!workers.length) {
   console.error('::error::no MapLibre worker in dist/vendor: the map cannot draw without it');
   process.exitCode = 1;
