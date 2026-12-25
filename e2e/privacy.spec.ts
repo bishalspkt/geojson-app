@@ -23,6 +23,9 @@ const SECRET_DATA = {
 /** Stands in for gtag.js: reports the page view as handled, as the real script does. */
 const FAKE_GTAG = `for (const [command, name, params] of dataLayer) if (command === 'event' && name === 'page_view') params.event_callback();`;
 
+/** PostHog holds web vitals back for 5 s, after a first render that is slow on CI. */
+const VITALS_TIMEOUT = 40_000;
+
 let dist: string;
 
 test.beforeAll(() => {
@@ -103,7 +106,7 @@ test('analytics gets page views and events, but nothing about the data', async (
   await expect(page.getByText('Tap another point')).toBeVisible();
 
   for (const name of ['$pageview', '$web_vitals', 'geojson_uploaded', 'search_result_selected', 'measure_started']) {
-    await expect.poll(() => events().map((e) => e.event)).toContain(name);
+    await expect.poll(() => events().map((e) => e.event), { timeout: VITALS_TIMEOUT }).toContain(name);
   }
   expect(event('$pageview')?.properties.$current_url).toBe('https://geojson.app/');
   expect(event('geojson_uploaded')?.properties).toMatchObject({ source: 'file_upload', feature_count: 1 });
@@ -114,6 +117,11 @@ test('analytics gets page views and events, but nothing about the data', async (
   expect(all).not.toMatch(/Kathmandu|Nepal|85\.3|27\.7/);
   // Events only: no recordings, remote scripts, project settings or feature flags.
   expect([...new Set(sent.map(({ url }) => new URL(url).pathname))]).toEqual(['/e/']);
+
+  // Nor does the link stay behind in the browser.
+  const stored = await page.evaluate(() => JSON.stringify([document.cookie, { ...localStorage }, { ...sessionStorage }]));
+  expect(stored).toContain('ph_phc_browser_test');
+  expect(decodeURIComponent(decodeURIComponent(stored))).not.toMatch(/SECRET-(dataset|token|hash)/);
 
   const google = await page.evaluate(() => {
     const w = window as unknown as Record<string, unknown> & { dataLayer: ArrayLike<unknown>[] };
@@ -139,7 +147,7 @@ test("an embed sends no Google Analytics, and nothing of the host page's data or
   );
   await page.goto('https://host.example/customers/SECRET-customer?id=SECRET-id');
   await expect(page.frameLocator('iframe').getByRole('button', { name: /SECRET-feature/ })).toBeVisible();
-  await expect.poll(() => events().map((e) => e.event)).toContain('$web_vitals');
+  await expect.poll(() => events().map((e) => e.event), { timeout: VITALS_TIMEOUT }).toContain('$web_vitals');
 
   expect(event('$pageview')?.properties).toMatchObject({
     $current_url: 'https://geojson.app/',

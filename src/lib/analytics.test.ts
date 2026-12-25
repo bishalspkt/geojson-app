@@ -41,6 +41,9 @@ describe('redactEvent', () => {
           $session_entry_url: SIGNED,
           $session_entry_pathname: '/',
           $session_entry_utm_term: 'SECRET',
+          utm_term: 'SECRET',
+          gclid: 'SECRET',
+          msclkid: 'SECRET',
         },
         $set: { $current_url: SIGNED },
         $set_once: { $initial_current_url: SIGNED, $initial_utm_term: 'SECRET', $initial_referrer: '$direct' },
@@ -95,6 +98,7 @@ describe('POSTHOG_OPTIONS', () => {
       disable_external_dependency_loading: true,
       advanced_disable_flags: true,
       save_campaign_params: false,
+      mask_personal_data_properties: true,
     });
   });
 });

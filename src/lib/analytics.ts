@@ -59,10 +59,13 @@ export function publicUrl(raw: string, appOrigin: string): string {
 /** The parts of the entry URL and referrer PostHog may repeat on later events; its other `$session_entry_*` are query parameters. */
 const ENTRY_PROPS = new Set(['url', 'current_url', 'host', 'pathname', 'referrer', 'referring_domain', 'search_engine']);
 
+/** `utm_term`, `gclid`, `msclkid` and the like: a tab opened before `save_campaign_params` was off still has them. */
+const CAMPAIGN_KEY = /^(?:utm_\w+|\w*clk?id|gclsrc|gad_source|[gw]braid|li_fat_id|igshid|rdt_cid|epik|_kx|mc_cid)$/;
+
 /** The document title names the dataset or story; `ph_keyword` is a search engine query. */
 function isPrivateKey(key: string): boolean {
   const entry = /^\$(?:session_entry|initial)_(.+)$/.exec(key);
-  return entry ? !ENTRY_PROPS.has(entry[1]) : key === 'title' || key === 'ph_keyword';
+  return entry ? !ENTRY_PROPS.has(entry[1]) : key === 'title' || key === 'ph_keyword' || CAMPAIGN_KEY.test(key);
 }
 
 function redact(value: unknown, appOrigin: string): unknown {
@@ -105,6 +108,10 @@ export const POSTHOG_OPTIONS: Partial<PostHogConfig> = {
   disable_product_tours: true,
   disable_conversations: true,
   save_campaign_params: false,
+  // PostHog also keeps the entry URL in a cookie for a year: without these, with the data link in it.
+  mask_personal_data_properties: true,
+  custom_personal_data_properties: ['geojson', 'story'],
+  disable_capture_url_hashes: true,
   advanced_disable_flags: true,
   disable_external_dependency_loading: true,
   // Attribution would add the URLs and selectors of the elements involved.
