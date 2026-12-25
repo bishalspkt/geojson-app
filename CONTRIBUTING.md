@@ -11,7 +11,7 @@ npm install        # Node ≥ 22.12 (.nvmrc = 24)
 npm run dev        # http://localhost:5173
 ```
 
-No env vars are required for local development. Analytics (PostHog) only activates when `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` / `VITE_PUBLIC_POSTHOG_HOST` are set.
+No env vars are required for local development. PostHog only loads when `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` / `VITE_PUBLIC_POSTHOG_HOST` are set at build time, and Google Analytics only on geojson.app or when `VITE_PUBLIC_GA_ID` is set, so local builds and forks send nothing.
 
 ## Before you open a PR
 

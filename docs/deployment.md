@@ -16,7 +16,7 @@ photon.komoot.io       Komoot             ← place search API (third-party)
 - Build-time environment variables (Pages project settings):
   - `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` — PostHog project token. Omit it and PostHog never loads.
   - `VITE_PUBLIC_POSTHOG_HOST` — PostHog API host.
-  - `VITE_PUBLIC_GA_ID` — optional Google Analytics id; production defaults to the existing property. GA loads at idle and never inside embeds.
+  - `VITE_PUBLIC_GA_ID` — optional Google Analytics id. Without it Google Analytics loads only when the hostname is exactly `geojson.app`, with the site's own property, so forks, preview deployments and local builds don't report to it. Never inside embeds.
 - No secrets ship to the client beyond these public tokens. Never add a variable with a private key to the Pages build.
 
 ### What analytics receives

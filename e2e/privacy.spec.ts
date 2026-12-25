@@ -9,7 +9,7 @@ import { expect, rightClickMapCentre, closeMenu, SQUARE, test } from './fixtures
 /**
  * What leaves for PostHog and Google Analytics. The normal build has no PostHog
  * token, so this one is built with a dummy token and a reserved host name, and
- * is served as geojson.app. Nothing here can
+ * is served as geojson.app, where Google Analytics is on. Nothing here can
  * reach a real project: every request is answered by the test.
  */
 const POSTHOG = 'https://posthog.example.com';
@@ -147,4 +147,16 @@ test("an embed sends no Google Analytics, and nothing of the host page's data or
   expect(all).not.toContain('data.example.com');
   expect([...new Set(sent.map(({ url }) => new URL(url).pathname))]).toEqual(['/e/']);
   expect(await page.frames()[1].evaluate(() => 'dataLayer' in window)).toBe(false);
+});
+
+test('a copy of the app on another host does not report to geojson.app', async ({ page }) => {
+  const google: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('googletagmanager')) google.push(r.url());
+  });
+  await page.goto('/');
+  await rightClickMapCentre(page, 'Add Marker');
+  // Panels are prefetched after the same "map is idle" signal that starts analytics.
+  await page.waitForTimeout(4000);
+  expect(google).toEqual([]);
 });

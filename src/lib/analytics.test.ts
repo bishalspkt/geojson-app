@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fileProps } from '@/features/controls/import-data';
-import { POSTHOG_OPTIONS, mapRegion, publicUrl, redactEvent } from './analytics';
+import { POSTHOG_OPTIONS, googleAnalyticsId, mapRegion, publicUrl, redactEvent } from './analytics';
 
 const APP = 'https://geojson.app';
 const SIGNED = `${APP}/?geojson=https%3A%2F%2Fhost.example%2Fprivate.geojson%3FX-Amz-Signature%3DSECRET&utm_term=SECRET#SECRET`;
@@ -96,6 +96,20 @@ describe('POSTHOG_OPTIONS', () => {
       advanced_disable_flags: true,
       save_campaign_params: false,
     });
+  });
+});
+
+describe('googleAnalyticsId', () => {
+  it("uses the site's own property on geojson.app only", () => {
+    expect(googleAnalyticsId('geojson.app', undefined)).toBe('G-KVWM508D61');
+    for (const host of ['localhost', 'my-fork.example', 'geojson-app.pages.dev', 'geojson.app.evil.example']) {
+      expect(googleAnalyticsId(host, undefined)).toBeUndefined();
+    }
+  });
+
+  it('uses a configured property anywhere', () => {
+    expect(googleAnalyticsId('my-fork.example', 'G-FORK')).toBe('G-FORK');
+    expect(googleAnalyticsId('geojson.app', 'G-OTHER')).toBe('G-OTHER');
   });
 });
 

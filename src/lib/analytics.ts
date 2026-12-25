@@ -9,8 +9,8 @@
  * recording and autocapture are off, URLs are cut down before they leave, and
  * Google Analytics sees one page view with a fixed title and address.
  *
- * PostHog needs a token at build time. Google Analytics runs in production
- * builds, and never inside embeds.
+ * PostHog needs a token at build time. Google Analytics runs on geojson.app, or
+ * wherever `VITE_PUBLIC_GA_ID` is set, and never inside embeds.
  *
  *   track('timeline_played', { span_ms })   // event names: <noun>_<verb>
  */
@@ -25,7 +25,6 @@ interface Client {
 
 const POSTHOG_TOKEN: string | undefined = import.meta.env.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN;
 const POSTHOG_HOST: string | undefined = import.meta.env.VITE_PUBLIC_POSTHOG_HOST;
-const GA_ID: string | undefined = import.meta.env.VITE_PUBLIC_GA_ID ?? (import.meta.env.PROD ? 'G-KVWM508D61' : undefined);
 
 const MAX_QUEUE = 50;
 let client: Client | null = null;
@@ -122,6 +121,11 @@ async function loadPostHog(token: string) {
   queue = [];
 }
 
+/** The site's own property only on the site itself, so forks, previews and local builds don't report to it. */
+export function googleAnalyticsId(hostname: string, configured: string | undefined): string | undefined {
+  return configured ?? (hostname === 'geojson.app' ? 'G-KVWM508D61' : undefined);
+}
+
 function loadGoogleAnalytics(id: string) {
   const w = window as unknown as Record<string, unknown> & { dataLayer: unknown[]; gtag: (...args: unknown[]) => void };
   w.dataLayer = w.dataLayer || [];
@@ -157,7 +161,8 @@ export function startAnalytics({ embed }: { embed: boolean }): void {
   started = true;
   // After the first complete map render, so analytics never competes with it for bandwidth.
   afterMapIdle(() => {
-    if (GA_ID && !embed) loadGoogleAnalytics(GA_ID);
+    const gaId = googleAnalyticsId(window.location.hostname, import.meta.env.VITE_PUBLIC_GA_ID);
+    if (gaId && !embed) loadGoogleAnalytics(gaId);
     if (!POSTHOG_TOKEN) return;
     loadPostHog(POSTHOG_TOKEN).catch(() => {
       queue = []; // blocked by an extension or offline — analytics is best-effort
