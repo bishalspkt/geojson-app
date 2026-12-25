@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { findFeature, useLayersStore } from '@/state/layers-store';
 import { useUiStore } from '@/state/ui-store';
+import { copyText } from '@/lib/clipboard';
 import { withoutInternalProperties } from '@/lib/external-feature';
 import { getFeatureDetails } from './feature-details';
 
@@ -50,7 +51,7 @@ export default function PropertiesDialog() {
   const cleanProperties = useMemo(() => withoutInternalProperties(feature?.properties), [feature]);
 
   const handleCopy = useCallback(async () => {
-    await navigator.clipboard.writeText(JSON.stringify(cleanProperties, null, 2));
+    if (!(await copyText(JSON.stringify(cleanProperties, null, 2)))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }, [cleanProperties]);

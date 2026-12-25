@@ -86,7 +86,7 @@ export default function DevelopersPanel() {
   if (storyPath) params.set('story', storyPath);
   const iframe = `<iframe src="${ORIGIN}/?${params.toString()}"
   width="100%" height="480" style="border:0;border-radius:12px"
-  loading="lazy" allow="fullscreen" title="Map"></iframe>`;
+  loading="lazy" allow="fullscreen; clipboard-write" title="Map"></iframe>`;
   const code = kind === 'script' ? script : iframe;
 
   return (

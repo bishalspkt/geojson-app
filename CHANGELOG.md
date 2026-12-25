@@ -51,6 +51,7 @@ Analysis features for time-varying, terrain-heavy data; a faster, redesigned and
 - "Clear all" in the Layers panel keeps the layers of an open story.
 - If another story fails to open, the open one stays readable and a message says why; a story that loads slowly no longer wipes a newer one.
 - Address results in search show the street, number and district, and Enter picks the first result.
+- "Copy JSON" in the properties dialog says so when the browser blocks the clipboard; the Embed panel's iframe code now allows copying.
 
 ## 2.0.0 — 2026-07-04
 
