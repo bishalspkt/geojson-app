@@ -1,10 +1,12 @@
 name: Deployed site
 
-# Vercel reports each deployment to GitHub. After a production one, check that
-# the live site has the headers in vercel.json and that embed.js and the
-# basemap answer. Nothing else would notice: a wrong header breaks no build.
+# Vercel tells GitHub when a deployment goes live (not just when it is built:
+# after an Instant Rollback, new builds stay off the domain). Check then that the
+# live site has that commit's headers and that embed.js and the basemap answer.
+# Nothing else would notice: a wrong header breaks no build.
 on:
-  deployment_status:
+  repository_dispatch:
+    types: [vercel.deployment.promoted]
   workflow_dispatch:
 
 permissions:
@@ -12,12 +14,12 @@ permissions:
 
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.client_payload.git.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

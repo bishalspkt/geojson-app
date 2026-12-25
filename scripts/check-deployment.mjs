@@ -2,7 +2,7 @@
 // Is a deployed site serving what the repo says it should? Compares its
 // response headers with vercel.json and checks the files other sites depend on.
 //   node scripts/check-deployment.mjs [https://geojson.app]
-// Run by .github/workflows/deployed.yml after each production deploy.
+// Run by .github/workflows/deployed.yml when a production deployment goes live.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -18,7 +18,7 @@ async function problems() {
   expect(page.status === 200, `/ answered ${page.status}`);
   const html = await page.text();
   const files = [...html.matchAll(/(?:src|href)="(\/(?:assets|vendor)\/[^"]+)"/g)].map((m) => m[1]);
-  // One of each is enough: the rules go by folder.
+  // One of each is enough: rules go by folder.
   const built = ['/assets/', '/vendor/'].map((dir) => files.find((f) => f.startsWith(dir)));
   expect(built.every(Boolean), '/ links no built files');
 
