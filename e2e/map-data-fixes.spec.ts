@@ -143,3 +143,17 @@ test('marker symbols given as names, letters and numbers make a valid layer', as
   await page.keyboard.press('Escape'); // the camera then centres on the whole map
   await rightClickMapCentre(page, 'Zoom to Feature');
 });
+
+test('every part of a geometry collection is listed under its own type', async ({ page }) => {
+  const geometry = {
+    type: 'GeometryCollection',
+    geometries: [{ type: 'Point', coordinates: [10, 10] }, { type: 'LineString', coordinates: [[9, 9], [11, 11]] }],
+  };
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Import' })).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles(file('site.geojson', { type: 'Feature', geometry, properties: { name: 'Site' } }));
+  const layers = page.getByRole('region', { name: 'Layers' });
+  await expect(layers.getByText('Points', { exact: true })).toBeVisible();
+  await expect(layers.getByText('Lines', { exact: true })).toBeVisible();
+  await expect(layers.getByText('Polygons', { exact: true })).toHaveCount(0);
+});

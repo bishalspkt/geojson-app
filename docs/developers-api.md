@@ -331,8 +331,10 @@ await map.setProjection("globe");
 Replaces the primary data layer with the given GeoJSON. Accepts:
 
 - a `FeatureCollection`
-- a single `Feature` (wrapped automatically)
-- a stringified JSON of either of the above
+- a single `Feature` or a bare geometry (wrapped automatically)
+- a stringified JSON of any of the above
+
+A feature whose geometry is a `GeometryCollection` becomes one feature per geometry in it, each with the same `properties`. `featureCount`, `click` events and copied features are about those parts.
 
 After loading, the map auto-fits the new bounds.
 
@@ -354,7 +356,7 @@ Adds a named overlay layer alongside the primary data. Useful for layering hover
 | Field | Type | Description |
 |---|---|---|
 | `id` | `string` | Unique layer id. Re-using an id replaces the existing layer. |
-| `data` | `FeatureCollection \| Feature` | Layer data. |
+| `data` | `FeatureCollection \| Feature` | Layer data, read as in `setGeoJSON`. |
 | `paint` | `Record<string, unknown>` _(optional)_ | MapLibre paint spec to merge over the defaults. See [Layer paint spec](#layer-paint-spec). |
 
 ```ts
@@ -820,6 +822,9 @@ Supported shapes:
 
 - `FeatureCollection` — standard.
 - `Feature` — single feature; auto-wrapped into a `FeatureCollection`.
+- A bare geometry (`Point`, `Polygon`, …) — auto-wrapped into a `Feature` without properties.
+
+Geometry collections are split into one feature per geometry (see [`setGeoJSON`](#setgeojsondata-promisevoid)).
 
 When you pass a parsed object to `setGeoJSON` directly, no fetch is needed — the data crosses the iframe boundary via `structuredClone`. Empirically, this scales to ~50k point features; if you need more, host a file and pass its URL via the `geojson` option or via a URL parameter.
 
