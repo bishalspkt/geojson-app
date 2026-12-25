@@ -17,6 +17,8 @@ const MAX_EPOCH_SECONDS = 1e11;
 /** As seconds this is the year 2286, so a field with a number this large is in milliseconds. */
 const SURELY_MS = 1e10;
 
+/** `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. */
+const DATE_ONLY_RE = /^\d{4}(-\d{2}){0,2}$/;
 const isYearNumber = (value: number) => Number.isInteger(value) && value >= 1000 && value <= 9999;
 
 /**
@@ -143,6 +145,24 @@ export function layerTimeExtent(layer: {
     if (iv[1] > hi) hi = iv[1];
   }
   return lo <= hi ? [lo, hi] : null;
+}
+
+/**
+ * True when every time in the layer is a year, month or day without a time of
+ * day (false when it has no times). Those are parsed as UTC, so they must be
+ * shown in UTC too: elsewhere midnight UTC can be the day before.
+ */
+export function isDateOnlyLayer(layer: { features: Feature[]; temporal?: DataLayer['temporal'] }): boolean {
+  const cfg = layer.temporal;
+  const fields = [cfg?.startField, cfg?.endField, cfg?.coordTimesField].filter((f) => f !== undefined);
+  let found = false;
+  const allDates = (value: unknown): boolean => {
+    if (Array.isArray(value)) return value.every(allDates);
+    if (parseTime(value, cfg?.epochMs) === null) return true; // no time at all
+    found = true;
+    return typeof value === 'number' ? isYearNumber(value) : DATE_ONLY_RE.test((value as string).trim());
+  };
+  return layer.features.every((f) => fields.every((field) => allDates(getPropertyPath(f.properties, field)))) && found;
 }
 
 /** Union of extents; null entries are ignored. */
