@@ -4,6 +4,7 @@ import Map from '@/features/map/Map';
 import Brand from '@/features/map/Brand';
 import HoverTooltip from '@/features/map/HoverTooltip';
 import MapControls from '@/features/controls/MapControls';
+import { reportStartFailure } from '@/features/map/start-failure';
 import SearchBar from '@/features/search/SearchBar';
 import ContextMenu from '@/features/context-menu/ContextMenu';
 import Toaster from '@/features/toast/Toaster';
@@ -98,9 +99,14 @@ function AppContent() {
     if (!embed.enabled) return;
     let stop: (() => void) | undefined;
     let cancelled = false;
-    void import('@/integrations/embed/bridge').then(({ startEmbedBridge }) => {
-      if (!cancelled) stop = startEmbedBridge();
-    });
+    import('@/integrations/embed/bridge')
+      .then(({ startEmbedBridge }) => {
+        if (!cancelled) stop = startEmbedBridge();
+      })
+      .catch((err: unknown) => {
+        console.error("[geojson.app embed] the command bridge didn't load:", err);
+        reportStartFailure("The map can't receive commands: part of the app failed to load.", 'bridge');
+      });
     return () => {
       cancelled = true;
       stop?.();

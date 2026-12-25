@@ -52,6 +52,7 @@ Analysis features for time-varying, terrain-heavy data; a faster, redesigned and
 - If another story fails to open, the open one stays readable and a message says why; a story that loads slowly no longer wipes a newer one.
 - Address results in search show the street, number and district, and Enter picks the first result.
 - "Copy JSON" in the properties dialog says so when the browser blocks the clipboard; the Embed panel's iframe code now allows copying.
+- When the map can't start, the message gives the reason (e.g. WebGL is off) instead of always blaming the connection, and embeds send the host page an `error` event with code `load_failed`.
 
 ## 2.0.0 — 2026-07-04
 
