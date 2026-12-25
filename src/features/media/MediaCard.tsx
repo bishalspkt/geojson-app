@@ -1,7 +1,7 @@
 import { ExternalLink, MapPin, X } from 'lucide-react';
 import { findFeature, useLayersStore } from '@/state/layers-store';
 import { useUiStore } from '@/state/ui-store';
-import { NAME_KEYS } from '@/features/context-menu/feature-details';
+import { featureName } from '@/features/context-menu/feature-details';
 import { IconButton } from '@/components/ui/icon-button';
 import { useIsMobile } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
@@ -22,8 +22,7 @@ export default function MediaCard() {
   const props = (hit?.feature.properties ?? null) as Record<string, unknown> | null;
   const media = featureMedia(props);
   if (!hit || !media || !props) return null;
-  const nameKey = NAME_KEYS.find((k) => typeof props[k] === 'string' && props[k]);
-  const title = nameKey ? String(props[nameKey]) : hit.layer.name;
+  const title = featureName(props) ?? hit.layer.name;
   const close = () => useLayersStore.getState().selectFeature(null);
 
   const visual = media.video ? (

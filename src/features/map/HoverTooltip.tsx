@@ -6,7 +6,7 @@ import { SIMPLESTYLE_KEYS } from '@/style';
 import { parseTime } from '@/core/time/temporal';
 import { formatDateTime } from '@/core/time/format';
 import { useTimeStore } from '@/state/time-store';
-import { NAME_KEYS } from '@/features/context-menu/feature-details';
+import { featureNameKey } from '@/features/context-menu/feature-details';
 import { featureMedia, MEDIA_KEYS } from '@/features/media/media';
 
 const MAX_FIELDS = 4;
@@ -46,7 +46,7 @@ export default function HoverTooltip() {
     const hit = findFeature(layers, hover.featureId);
     if (!hit) return null;
     const props = (hit.feature.properties ?? {}) as Record<string, unknown>;
-    const nameKey = NAME_KEYS.find((k) => typeof props[k] === 'string' && props[k]);
+    const nameKey = featureNameKey(props);
     const fields = hit.layer.display?.tooltipFields
       ?? Object.keys(props).filter((k) => !k.startsWith('_') && !HIDDEN.has(k) && k !== nameKey);
     const rows: [string, string][] = [];

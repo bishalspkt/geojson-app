@@ -2,12 +2,29 @@ import type { Feature } from 'geojson';
 import { area } from '@turf/area';
 import { length } from '@turf/length';
 
-export const NAME_KEYS = [
+type Properties = Record<string, unknown> | null | undefined;
+
+/** Properties that hold a short name, fit for a list row. */
+export const LABEL_KEYS = [
   'name', 'Name', 'NAME',
   'title', 'Title', 'TITLE',
   'label', 'Label', 'LABEL',
-  'description',
 ];
+/** Where there is room for a sentence, a description names the feature too. */
+const NAME_KEYS = [...LABEL_KEYS, 'description'];
+
+/** The first of `keys` with something to show: text, or a number (house numbers, zone ids). */
+export function featureNameKey(properties: Properties, keys = NAME_KEYS): string | undefined {
+  return keys.find((key) => {
+    const value = properties?.[key];
+    return typeof value === 'string' ? value.trim() !== '' : Number.isFinite(value);
+  });
+}
+
+export function featureName(properties: Properties, keys = NAME_KEYS): string | null {
+  const key = featureNameKey(properties, keys);
+  return key === undefined ? null : String(properties![key]);
+}
 
 export function countCoordinatePoints(geometry: Feature['geometry'] | null): number {
   if (!geometry) return 0;
@@ -44,15 +61,7 @@ export interface FeatureDetails {
 }
 
 export function getFeatureDetails(feature: Feature): FeatureDetails {
-  const props = feature.properties || {};
-  let name: string | null = null;
-  for (const key of NAME_KEYS) {
-    if (typeof props[key] === 'string' && props[key].length > 0) {
-      name = props[key];
-      break;
-    }
-  }
-
+  const name = featureName(feature.properties);
   const geomType = feature.geometry?.type ?? 'None';
   const numPoints = countCoordinatePoints(feature.geometry);
 

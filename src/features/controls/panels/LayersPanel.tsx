@@ -14,8 +14,6 @@ import {
   Trash2,
   Waypoints,
 } from 'lucide-react';
-import { length } from '@turf/length';
-import { area } from '@turf/area';
 import { DataLayer, GeometryCategory, IdentifiedFeature, categorizeGeometry } from '@/types';
 import { useLayersStore } from '@/state/layers-store';
 import { useUiStore } from '@/state/ui-store';
@@ -28,6 +26,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { cn } from '@/lib/utils';
 import Panel from '../Panel';
 import { setPanelWithPolicy } from '../panel-policy';
+import { featureSize, rowName, sortFeatures, type SortOrder } from './feature-rows';
 
 const ImageryList = lazy(() => import('@/features/imagery/ImageryList'));
 const AddImageryMenu = lazy(() => import('@/features/imagery/AddImageryMenu'));
@@ -50,22 +49,6 @@ const CATEGORIES: { type: GeometryCategory; label: string; icon: typeof MapPin }
   { type: 'polygon', label: 'Polygons', icon: Shapes },
 ];
 
-type SortOrder = 'original' | 'alpha' | 'size';
-
-/** Area (km²) or length (km) per feature — computed once per (immutable) feature. */
-const sizeCache = new WeakMap<IdentifiedFeature, number>();
-function featureSize(f: IdentifiedFeature, cat: GeometryCategory): number {
-  let v = sizeCache.get(f);
-  if (v === undefined) {
-    v = cat === 'polygon' ? area(f) / 1e6 : cat === 'line' ? length(f) : 0;
-    sizeCache.set(f, v);
-  }
-  return v;
-}
-
-const featureName = (f: IdentifiedFeature) =>
-  (f.properties?.name ?? f.properties?.title ?? f.properties?.label ?? '') as string;
-
 /**
  * Panel-local UI state that survives close/reopen (registry panels take no
  * props). Section keys are "<layerId>:<category>".
@@ -87,14 +70,6 @@ const usePanelUi = create<{
   showMore: (key) => set((s) => ({ shown: { ...s.shown, [key]: (s.shown[key] ?? PAGE) + PAGE } })),
 }));
 
-function sortFeatures(features: IdentifiedFeature[], cat: GeometryCategory, order: SortOrder): IdentifiedFeature[] {
-  if (order === 'original') return features;
-  if (order === 'alpha' || cat === 'point') {
-    return [...features].sort((a, b) => featureName(a).localeCompare(featureName(b)));
-  }
-  return [...features].sort((a, b) => featureSize(b, cat) - featureSize(a, cat));
-}
-
 function FeatureRow({
   feature,
   cat,
@@ -111,7 +86,7 @@ function FeatureRow({
   rowRef: (el: HTMLElement | null) => void;
 }) {
   const Icon = CATEGORIES.find((c) => c.type === cat)!.icon;
-  const name = featureName(feature) || `${cat === 'polygon' ? 'Polygon' : cat === 'line' ? 'Line' : 'Point'} ${index + 1}`;
+  const name = rowName(feature) || `${cat === 'polygon' ? 'Polygon' : cat === 'line' ? 'Line' : 'Point'} ${index + 1}`;
   const size = cat === 'point' ? null : featureSize(feature, cat);
   const select = () => {
     const store = useLayersStore.getState();
@@ -341,6 +316,12 @@ export default function LayersPanel() {
   const dataLayers = layers.filter((l) => l.features.length > 0);
   const hasTemporal = dataLayers.some((l) => l.temporal && l.visible);
   const editable = !embed.enabled;
+  // Story layers come and go with their story.
+  const clearable = dataLayers.some((l) => l.origin !== 'story');
+  const clearAll = () => {
+    const store = useLayersStore.getState();
+    for (const l of store.layers) if (l.origin !== 'story') store.removeLayer(l.id);
+  };
 
   const footer = editable && (
     <div className="relative flex shrink-0 items-center gap-1 border-t border-glass-border px-2 py-1.5">
@@ -353,10 +334,10 @@ export default function LayersPanel() {
         <ImagePlus className="h-4 w-4" aria-hidden /> Add imagery
       </button>
       <span className="flex-1" />
-      {dataLayers.length > 0 && (
+      {clearable && (
         <button
           type="button"
-          onClick={() => useLayersStore.getState().clearLayers()}
+          onClick={clearAll}
           className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
         >
           <Trash2 className="h-3.5 w-3.5" aria-hidden /> Clear all
