@@ -31,10 +31,12 @@ export async function importData(
   { source, name, props = {} }: { source: ImportSource; name?: string; props?: Record<string, unknown> },
 ): Promise<IngestResult | null> {
   const seq = ++started;
-  const { loadsStarted } = useStoryStore.getState();
+  const before = useStoryStore.getState();
   const superseded = () => {
-    const story = useStoryStore.getState();
-    return seq < applied || (story.loadsStarted !== loadsStarted && (story.status === 'loading' || story.status === 'ready'));
+    const now = useStoryStore.getState();
+    // One that failed to open doesn't count: the story that was open is still there.
+    const storyTookOver = now.loadsStarted !== before.loadsStarted && (now.status === 'loading' || (now.status === 'ready' && now.story !== before.story));
+    return seq < applied || storyTookOver;
   };
 
   let data: LoadedData;

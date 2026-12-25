@@ -341,6 +341,34 @@ describe('loadStory', () => {
       expect(useImageryStore.getState().layers).toEqual([]);
     });
 
+    it('is loading, not ready, while the second of two overlapping stories brings its layers', async () => {
+      const release: Record<string, () => void> = {};
+      const roads = 'https://geojson.app/stories/other/roads.geojson';
+      const rivers = 'https://geojson.app/stories/demo/data/rivers.geojson';
+      const gates = new Map([OTHER, roads, rivers].map((url) => [url, new Promise<void>((resolve) => (release[url] = resolve))]));
+      const respond = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        await gates.get(String(url));
+        return respond(url, init);
+      });
+      const statuses: string[] = [];
+      const stop = useStoryStore.subscribe((s) => s.status, (status) => statuses.push(status));
+
+      const first = loadStory(BASE);
+      await vi.waitFor(() => expect(useImageryStore.getState().layers.length).toBeGreaterThan(0)); // its document is in
+      const second = loadStory(OTHER);
+      release[rivers]();
+      await first;
+      expect(useStoryStore.getState()).toMatchObject({ status: 'ready', story: { title: 'Demo' } });
+      release[OTHER]();
+      await vi.waitFor(() => expect(useStoryStore.getState().story).toBeNull());
+      expect(useStoryStore.getState().status).toBe('loading');
+      release[roads]();
+      await second;
+      stop();
+      expect(statuses.slice(-3)).toEqual(['ready', 'loading', 'ready']);
+    });
+
     it('ignores a story document that arrives after a newer story opened', async () => {
       let sendDemo = () => {};
       const held = new Promise<void>((resolve) => (sendDemo = resolve));

@@ -147,6 +147,39 @@ test('search titles an address by its street, and Enter picks the first result',
   await expect(layersPanel(page).getByRole('button', { name: 'Hauptstraße 5b' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('Enter waits for its own answer, unless the user does something else first', async ({ page }) => {
+  const place = (osm_id: number, name: string) => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [13.4, 52.5] },
+    properties: { osm_type: 'N', osm_id, osm_key: 'place', osm_value: 'town', type: 'city', name, country: 'Germany' },
+  });
+  let answer = () => {};
+  await page.route('https://photon.komoot.io/**', async (route) => {
+    const slow = new URL(route.request().url()).searchParams.get('q') === 'Berlin';
+    if (slow) await new Promise<void>((resolve) => (answer = resolve));
+    const features = slow ? [place(3, 'Berlin')] : [place(1, 'Berka'), place(2, 'Bernau')];
+    await route.fulfill({ json: { type: 'FeatureCollection', features }, headers: { 'access-control-allow-origin': '*' } }).catch(() => {});
+  });
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: 'Search places' });
+  const row = (name: string) => layersPanel(page).getByRole('button', { name });
+
+  // Confirming characters in an input method is not a choice.
+  await input.fill('Ber');
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(page.getByRole('option')).toHaveCount(2);
+
+  await input.fill('Berlin');
+  await input.press('Enter');
+  await page.getByRole('option', { name: /Bernau/ }).click(); // from the previous list, while Berlin is on its way
+  await expect(row('Bernau')).toHaveAttribute('aria-pressed', 'true');
+  answer();
+  await page.waitForTimeout(500);
+  await expect(row('Bernau')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row('Berlin')).toHaveCount(0);
+});
+
 test('a blocked clipboard is reported', async ({ page }) => {
   await page.addInitScript(() => {
     navigator.clipboard.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));

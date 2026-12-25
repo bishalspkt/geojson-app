@@ -21,7 +21,7 @@ export interface StoryState {
 
   /** Another story is on its way; an open one stays as it is until `clearStory`. */
   setLoading(): void;
-  /** The open story makes way for the one that is loading. */
+  /** The open story makes way for the one that is loading (which an older one, opened meanwhile, may have marked ready). */
   clearStory(): void;
   setReady(story: StoryDocument, url: string | null): void;
   /** Loading failed: back to the story that is still open, if any. */
@@ -44,7 +44,7 @@ export const useStoryStore = create<StoryState>()(
     loadsStarted: 0,
 
     setLoading: () => set((s) => ({ status: 'loading', error: null, loadsStarted: s.loadsStarted + 1 })),
-    clearStory: () => set({ url: null, story: null, chapterIndex: 0, layerErrors: [], pendingLayers: 0 }),
+    clearStory: () => set({ status: 'loading', url: null, story: null, chapterIndex: 0, layerErrors: [], pendingLayers: 0 }),
     setReady: (story, url) => set({ status: 'ready', story, url, error: null }),
     setError: (message) => set((s) => (s.story ? { status: 'ready' } : { status: 'error', error: message })),
     setChapterIndex: (chapterIndex) => set({ chapterIndex }),

@@ -85,6 +85,17 @@ describe('overlapping imports', () => {
 });
 
 describe('importing over an open story', () => {
+  it('is applied when another story was tried but failed to open', async () => {
+    await openStory();
+    const a = link('a');
+    const other = loadStory('https://slow.example/broken.geojson').catch(() => 'failed');
+    await vi.waitFor(() => reply('broken', 'gone', 404));
+    await expect(other).resolves.toBe('failed');
+    reply('a');
+    await expect(a).resolves.toMatchObject({ name: 'a' });
+    expect(layerNames()).toEqual(['a']);
+  });
+
   it('closes the story once the data is there', async () => {
     await openStory();
     const a = link('a');

@@ -209,6 +209,8 @@ export default function SearchBar() {
   // Track the currently pinned search-result feature id so we can replace it
   // when a new result is picked.
   const activeSearchIdRef = useRef<string | null>(null);
+  /** Counts up when Enter waits for an answer, and when the user does something else instead: the answer is then ignored. */
+  const pendingEnterRef = useRef(0);
 
   const showDropdown = isOpen && (results.length > 0 || isLoading);
 
@@ -222,6 +224,7 @@ export default function SearchBar() {
 
   const selectResult = useCallback(
     (feature: PhotonFeature) => {
+      pendingEnterRef.current++;
       const store = useLayersStore.getState();
 
       // Replace any prior search-result feature with the new one.
@@ -271,12 +274,15 @@ export default function SearchBar() {
   );
 
   const closeMobileSearch = useCallback(() => {
+    pendingEnterRef.current++;
     setIsExpanded(false);
     setIsOpen(false);
     clear();
   }, [clear]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Confirming characters in an input method (Japanese, Chinese, …), not a result. Safari only says so by key code.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (!showDropdown) {
       if (e.key === 'Escape') {
         setIsExpanded(false);
@@ -300,13 +306,17 @@ export default function SearchBar() {
           selectResult(results[activeIndex]);
         } else if (isLoading) {
           // The list still shows the previous query's results: take the first of this one's.
-          void searchNow(query).then((found) => found?.[0] && selectResult(found[0]));
+          const enter = ++pendingEnterRef.current;
+          void searchNow(query).then((found) => {
+            if (found?.[0] && enter === pendingEnterRef.current) selectResult(found[0]);
+          });
         } else if (results.length > 0) {
           selectResult(results[0]);
         }
         break;
       case 'Escape':
         e.preventDefault();
+        pendingEnterRef.current++;
         setIsOpen(false);
         setIsExpanded(false);
         inputRef.current?.blur();
@@ -321,6 +331,7 @@ export default function SearchBar() {
       const inDesktop = desktopContainerRef.current?.contains(target);
       const inMobile = mobileOverlayRef.current?.contains(target);
       if (!inDesktop && !inMobile) {
+        pendingEnterRef.current++;
         setIsOpen(false);
       }
     };
