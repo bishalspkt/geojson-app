@@ -833,7 +833,7 @@ Features can self-describe their styling using [simplestyle-spec](https://github
 |---|---|---|
 | `marker-color` | `Point`, `MultiPoint` | Fill color. |
 | `marker-size` | `Point`, `MultiPoint` | `"small" \| "medium" \| "large"`. |
-| `marker-symbol` | `Point`, `MultiPoint` | Maki icon name or a single character. |
+| `marker-symbol` | `Point`, `MultiPoint` | Maki icon name, or a letter or number (up to 99) drawn as text. |
 | `stroke` | line + polygon | Outline color. |
 | `stroke-width` | line + polygon | Outline width in pixels. |
 | `stroke-opacity` | line + polygon | Outline opacity 0–1. |

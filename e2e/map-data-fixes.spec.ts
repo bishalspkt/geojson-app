@@ -130,3 +130,16 @@ test.describe('while basemap tiles are slow', () => {
     await expect.poll(() => events(page)).toEqual(['tiles', 'ready']);
   });
 });
+
+// MapLibre logs an error for a layer it rejects, and the fixture fails on it.
+test('marker symbols given as names, letters and numbers make a valid layer', async ({ page }) => {
+  const symbols = ['bridge', 'a', '7', 1, 12, 2.5];
+  const data = points(...symbols.map(() => [10, 10]));
+  data.features.forEach((f, i) => Object.assign(f.properties, { 'marker-symbol': symbols[i], 'marker-size': 'large' }));
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Import' })).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles(file('symbols.geojson', data));
+  await expect(page.getByRole('region', { name: 'Layers' })).toBeVisible();
+  await page.keyboard.press('Escape'); // the camera then centres on the whole map
+  await rightClickMapCentre(page, 'Zoom to Feature');
+});

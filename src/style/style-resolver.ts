@@ -1,6 +1,9 @@
 import { Feature } from 'geojson';
-import { DEFAULTS } from './style-defaults';
+import { DEFAULTS, LABEL_FONT } from './style-defaults';
 import { getMarkerImageId } from './marker-icons';
+
+/** marker-symbol values Maki has no icon for, drawn as text. */
+const CHARACTER_SYMBOL = /^([a-z]|\d{1,2})$/i;
 
 /**
  * Resolves MapLibre paint/layout properties for point features.
@@ -33,43 +36,55 @@ export function resolvePointPaint(features: Feature[]) {
         DEFAULTS.point.glowRadius.baseZoom, DEFAULTS.point.glowRadius.baseSize,
         DEFAULTS.point.glowRadius.maxZoom, DEFAULTS.point.glowRadius.maxSize];
 
-  const hasSymbols = features.some(f => f.properties?.['marker-symbol']);
+  // marker-symbol is a Maki icon name, or a letter or number (often a JSON number) drawn as text.
+  const icons = new Set<string>();
+  const characters = new Set<string>();
+  for (const f of features) {
+    const value: unknown = f.properties?.['marker-symbol'];
+    const name = typeof value === 'number' ? String(value) : value;
+    if (typeof name !== 'string' || name === '') continue;
+    (CHARACTER_SYMBOL.test(name) ? characters : icons).add(name);
+  }
+  const hasSymbols = icons.size + characters.size > 0;
 
-  // Build a match expression that maps each marker-symbol value to its Maki image ID
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let symbolLayout: Record<string, any> | null = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let symbolPaint: Record<string, any> | null = null;
 
   if (hasSymbols) {
-    const symbolNames = new Set<string>();
-    for (const f of features) {
-      const sym = f.properties?.['marker-symbol'];
-      if (typeof sym === 'string' && sym.length > 0) symbolNames.add(sym);
+    // As text, whatever the property's type is: 1 and "1" are the same symbol.
+    const symbol = ['to-string', ['get', 'marker-symbol']];
+    symbolLayout = {};
+    if (icons.size > 0) {
+      Object.assign(symbolLayout, {
+        // ['match', symbol, 'mountain', 'maki-mountain', …, no icon]
+        'icon-image': ['match', symbol, ...[...icons].flatMap((name) => [name, getMarkerImageId(name)]), ''],
+        'icon-size': hasCustomSizes
+          ? ['match', ['get', 'marker-size'], 'small', 0.8, 'large', 1.6, 1.2]
+          : 1.2,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      });
     }
-
-    // Build ['match', ['get', 'marker-symbol'], 'mountain', 'maki-mountain', ..., '']
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const iconImageExpr: any[] = ['match', ['get', 'marker-symbol']];
-    for (const name of symbolNames) {
-      iconImageExpr.push(name, getMarkerImageId(name));
+    if (characters.size > 0) {
+      Object.assign(symbolLayout, {
+        'text-field': ['match', symbol, [...characters], symbol, ''],
+        'text-font': LABEL_FONT,
+        'text-size': hasCustomSizes
+          ? ['match', ['get', 'marker-size'], 'small', 8, 'large', 15, 11]
+          : ['interpolate', ['linear'], ['zoom'], DEFAULTS.point.radius.baseZoom, 8, DEFAULTS.point.radius.maxZoom, 11],
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      });
     }
-    iconImageExpr.push(''); // fallback — no icon
-
-    symbolLayout = {
-      'icon-image': iconImageExpr,
-      'icon-size': hasCustomSizes
-        ? ['match', ['get', 'marker-size'], 'small', 0.8, 'large', 1.6, 1.2]
-        : 1.2,
-      'icon-allow-overlap': true,
-      'icon-ignore-placement': true,
-    };
 
     symbolPaint = {
       'icon-color': '#ffffff',
       'icon-halo-color': colorExpr,
       'icon-halo-width': 0.5,
       'icon-opacity': 0.95,
+      'text-color': '#ffffff',
     };
   }
 
@@ -97,7 +112,7 @@ export function resolvePointPaint(features: Feature[]) {
 export function resolveLinePaint(features: Feature[]) {
   const hasStroke = features.some(f => f.properties?.['stroke']);
   const hasWidth = features.some(f => f.properties?.['stroke-width'] != null);
-  const hasOpacity = features.some(f => f.properties?.['stroke-opacity']);
+  const hasOpacity = features.some(f => f.properties?.['stroke-opacity'] != null);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const colorExpr: any = hasStroke
@@ -142,9 +157,10 @@ export function resolveLinePaint(features: Feature[]) {
  */
 export function resolvePolygonPaint(features: Feature[]) {
   const hasFill = features.some(f => f.properties?.['fill']);
-  const hasFillOpacity = features.some(f => f.properties?.['fill-opacity']);
+  const hasFillOpacity = features.some(f => f.properties?.['fill-opacity'] != null);
   const hasStroke = features.some(f => f.properties?.['stroke']);
   const hasStrokeWidth = features.some(f => f.properties?.['stroke-width'] != null);
+  const hasStrokeOpacity = features.some(f => f.properties?.['stroke-opacity'] != null);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fillColorExpr: any = hasFill
@@ -183,7 +199,9 @@ export function resolvePolygonPaint(features: Feature[]) {
       'line-width': outlineWidthExpr,
       'line-opacity': ['case',
         ['boolean', ['feature-state', 'hover'], false], 1.0,
-        DEFAULTS.polygon.outlineOpacity,
+        hasStrokeOpacity
+          ? ['coalesce', ['get', 'stroke-opacity'], DEFAULTS.polygon.outlineOpacity]
+          : DEFAULTS.polygon.outlineOpacity,
       ],
     },
     outlineLayout: { 'line-cap': 'round' as const, 'line-join': 'round' as const },

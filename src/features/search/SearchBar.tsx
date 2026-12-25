@@ -47,8 +47,7 @@ function isLineLike(props: PhotonProperties): boolean {
 
 /**
  * Picks a faint, randomised colour palette for a search-result feature.
- * The stroke uses baked-in alpha so it stays soft even where the style
- * resolver doesn't honour stroke-opacity (polygon outlines).
+ * The stroke's baked-in alpha comes on top of the feature's stroke-opacity.
  */
 function pickSearchPalette(): { fill: string; stroke: string; marker: string } {
   const hue = Math.floor(Math.random() * 360);
