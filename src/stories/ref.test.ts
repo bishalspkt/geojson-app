@@ -14,6 +14,14 @@ describe('story refs', () => {
     expect(resolveStoryRef('story.json', `${SITE}/`)).toBe(`${SITE}/story.json`);
   });
 
+  it('accepts http(s) documents only, local ones included', () => {
+    for (const ref of ['data:application/json,{"version":1}', `blob:${SITE}/0b9f`, 'javascript:alert(1)', 'file:///tmp/story.json']) {
+      expect(() => resolveStoryRef(ref, `${SITE}/`)).toThrow('http(s)');
+    }
+    expect(resolveStoryRef('http://localhost:8080/story.json', `${SITE}/`)).toBe('http://localhost:8080/story.json');
+    expect(resolveStoryRef('/drafts/story.json', 'http://localhost:5173/?story=x')).toBe('http://localhost:5173/drafts/story.json');
+  });
+
   it('writes the shortest form', () => {
     expect(storyRefFor(`${SITE}/stories/bhotekoshi-2026/story.json`, SITE)).toBe('bhotekoshi-2026');
     expect(storyRefFor(`${SITE}/stories/x/other.json`, SITE)).toBe('/stories/x/other.json');
