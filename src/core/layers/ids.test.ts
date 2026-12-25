@@ -4,6 +4,7 @@ import {
   allDataLayerIds,
   dataLayerIds,
   dataSourceId,
+  externalLayerId,
   imageryLayerId,
   imagerySourceId,
   interactiveLayerIds,
@@ -77,15 +78,25 @@ describe('id namespaces', () => {
 });
 
 describe('sanitizeExternalLayerId', () => {
-  it('prefixes and strips unsafe characters', () => {
+  it('prefixes ids and escapes unsafe characters', () => {
     expect(sanitizeExternalLayerId('route')).toBe('sdk-route');
-    expect(sanitizeExternalLayerId('my route/1')).toBe('sdk-my_route_1');
+    expect(sanitizeExternalLayerId('My_route-1')).toBe('sdk-My_route-1');
+    expect(sanitizeExternalLayerId('my route/1')).toBe('sdk-my%20route%2F1');
+  });
+
+  it('never maps two ids to the same layer, and can be reversed', () => {
+    const ids = ['東京', '大阪', 'a.b', 'a b', 'a_b', 'a%20b', 'a/b', 'a:b', 'sdk-a_b'];
+    const minted = ids.map(sanitizeExternalLayerId);
+    expect(new Set(minted).size).toBe(ids.length);
+    expect(minted.map(externalLayerId)).toEqual(ids);
+    expect(externalLayerId('sdk:primary')).toBe('sdk:primary');
+    expect(externalLayerId('L1')).toBe('L1');
   });
 
   it('can never produce the reserved primary layer id', () => {
     // PRIMARY_LAYER_ID is 'sdk:primary'; ':' is not in the sanitizer's output alphabet.
     expect(sanitizeExternalLayerId('primary')).toBe('sdk-primary');
-    expect(sanitizeExternalLayerId(':primary')).toBe('sdk-_primary');
+    expect(sanitizeExternalLayerId(':primary')).toBe('sdk-%3Aprimary');
     expect(sanitizeExternalLayerId('primary').includes(':')).toBe(false);
   });
 });

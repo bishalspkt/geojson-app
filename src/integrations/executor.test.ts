@@ -112,6 +112,26 @@ describe('data commands', () => {
     expect(useLayersStore.getState().layers).toHaveLength(0);
   });
 
+  it('keeps layers apart whatever characters their ids use', async () => {
+    const ids = ['東京', '大阪', 'a.b', 'a b', 'a_b'];
+    for (const id of ids) await executeCommand('addLayer', { id, data: FC });
+    const listed = (await executeCommand('listLayers', {})) as { id: string }[];
+    expect(listed.map((l) => l.id)).toEqual(ids);
+
+    await executeCommand('removeLayer', { id: '東京' });
+    const after = (await executeCommand('listLayers', {})) as { id: string }[];
+    expect(after.map((l) => l.id)).toEqual(ids.slice(1));
+  });
+
+  it('removeLayer accepts every id listLayers reports, and ignores unknown ones', async () => {
+    await executeCommand('setGeoJSON', { data: FC });
+    await executeCommand('removeLayer', { id: 'ghost' });
+    const [{ id }] = (await executeCommand('listLayers', {})) as { id: string }[];
+    expect(id).toBe(PRIMARY_LAYER_ID);
+    await executeCommand('removeLayer', { id });
+    expect(useLayersStore.getState().layers).toHaveLength(0);
+  });
+
   it('setLayerVisibility resolves caller ids and rejects unknown layers', async () => {
     await executeCommand('addLayer', { id: 'route', data: FC });
     await executeCommand('setLayerVisibility', { id: 'route', visible: false });
@@ -154,6 +174,22 @@ describe('imagery, terrain, time and compare commands', () => {
     expect(useImageryStore.getState().layers).toHaveLength(0);
   });
 
+  it('imagery ids round-trip through listImagery, whatever characters they use', async () => {
+    const tiles = ['https://t.example/{z}/{x}/{y}.png'];
+    const ids = ['my.layer', 'my layer', 'my_layer', '東京', '大阪'];
+    for (const id of ids) await executeCommand('addImagery', { id, tiles });
+    const list = async () => ((await executeCommand('listImagery', {})) as { id: string }[]).map((l) => l.id);
+    expect(await list()).toEqual(ids);
+
+    await executeCommand('setCompare', { left: ['my.layer', '東京'] });
+    expect(useCompareStore.getState().left).toEqual([0, 3].map((i) => useImageryStore.getState().layers[i].id));
+
+    // Imagery added inside the app is listed under its own id, which works too.
+    useImageryStore.getState().addImagery({ id: 'R9', name: 'Preset', source: { type: 'xyz', tiles } });
+    for (const id of await list()) await executeCommand('removeImagery', { id });
+    expect(await list()).toEqual([]);
+  });
+
   it('setTerrain toggles terrain with hillshade following by default', async () => {
     await executeCommand('setTerrain', { enabled: true, exaggeration: 2 });
     expect(useSettingsStore.getState()).toMatchObject({ terrain: true, terrainExaggeration: 2, hillshade: true });
@@ -180,6 +216,54 @@ describe('imagery, terrain, time and compare commands', () => {
     );
     await executeCommand('setTime', { enabled: false });
     expect(useTimeStore.getState().enabled).toBe(false);
+  });
+
+  it('setTime keeps captions until new ones are given or the timeline is turned off', async () => {
+    const captions = [{ time: '2024-01-15', text: 'Peak' }];
+    const texts = () => useTimeStore.getState().captions.map((c) => c.text);
+    await executeCommand('setTime', { start: '2024-01-01', end: '2024-02-01', captions });
+    await executeCommand('setTime', { playing: true });
+    expect(texts()).toEqual(['Peak']);
+    expect(useTimeStore.getState().playing).toBe(true);
+
+    await executeCommand('setTime', { captions: [{ time: '2024-01-20', text: 'After' }] });
+    expect(texts()).toEqual(['After']);
+    await executeCommand('setTime', { captions: [] });
+    expect(texts()).toEqual([]);
+
+    await executeCommand('setTime', { captions });
+    await executeCommand('setTime', { enabled: false });
+    await executeCommand('setTime', { enabled: true });
+    expect(texts()).toEqual([]);
+  });
+
+  it('setTime keeps its range while hidden, and start/end null hands it back to the data', async () => {
+    const jan: [number, number] = [Date.UTC(2024, 0, 1), Date.UTC(2024, 1, 1)];
+    const later: [number, number] = [Date.UTC(2030, 0, 1), Date.UTC(2031, 0, 1)];
+    const dated = (time: string) => ({ ...FC.features[0], properties: { time } });
+    const lockAndLoad = async () => {
+      await executeCommand('setTime', { start: '2024-01-01', end: '2024-02-01' });
+      // Arrives while the range is locked, so nothing derives it later.
+      await executeCommand('addLayer', { id: 'new', data: { type: 'FeatureCollection', features: [dated('2030-01-01'), dated('2031-01-01')] } });
+    };
+    const range = () => useTimeStore.getState().extent;
+
+    await lockAndLoad();
+    await executeCommand('setTime', { enabled: false });
+    await executeCommand('setTime', { enabled: true });
+    expect(range()).toEqual(jan);
+
+    await executeCommand('setTime', { start: null, end: null });
+    expect(range()).toEqual(later);
+    expect(useTimeStore.getState()).toMatchObject({ enabled: true, extentLocked: false });
+
+    await lockAndLoad();
+    await executeCommand('setTime', { enabled: false, start: null });
+    expect(range()).toEqual(later);
+    expect(useTimeStore.getState()).toMatchObject({ enabled: false, extentLocked: false });
+
+    await expect(executeCommand('setTime', { start: null, end: '2024-02-01' })).rejects.toThrow('null releases');
+    await expect(executeCommand('setTime', { current: null })).rejects.toThrow('not a valid time');
   });
 
   it('setCompare resolves caller imagery ids and rejects unknown ones', async () => {

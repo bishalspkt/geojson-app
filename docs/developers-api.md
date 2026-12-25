@@ -367,7 +367,7 @@ await map.addLayer({
 
 #### `removeLayer(id): Promise<void>`
 
-Removes a layer previously added with `addLayer`.
+Removes a layer previously added with `addLayer`, or any other layer by its id from `listLayers`. An id that isn't on the map is ignored.
 
 ```ts
 await map.removeLayer("route");
@@ -477,7 +477,7 @@ Tile URLs must be `http(s)` and CORS-enabled. A `cog` must be an RGB GeoTIFF in 
 
 #### `removeImagery(id)` / `listImagery(): Promise<ImageryInfo[]>`
 
-`ImageryInfo` is `{ id, name, origin, visible, opacity }`.
+`ImageryInfo` is `{ id, name, origin, visible, opacity }`; `id` is the one you gave `addImagery`, or the internal id of imagery added in the app. `removeImagery` and `setCompare` accept either; removing an id that isn't on the map is ignored.
 
 ### Terrain
 
@@ -517,6 +517,8 @@ Before/after swipe: `left` imagery is drawn left of a draggable divider on a syn
 await map.setCompare({ left: "before", leftLabel: "Oct 2023", rightLabel: "Oct 2024", position: 0.5 });
 await map.setCompare({ enabled: false });
 ```
+While the timeline is on, options you leave out keep their value, so `setTime({ playing: true })` is all a play button needs; `captions: []` removes the captions. `enabled: false` turns the timeline off and drops `follow` and `captions`, but keeps the `start`/`end` range for when you turn it on again. `start: null, end: null` (additive) releases the range, so that it follows the data again.
+
 
 ### Stories
 

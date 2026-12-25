@@ -6,7 +6,8 @@ import { useSettingsStore } from '@/state/settings-store';
 import { useImageryStore } from '@/state/imagery-store';
 import { useTimeStore, TimeConfigureOptions } from '@/state/time-store';
 import { useCompareStore } from '@/state/compare-store';
-import { sanitizeExternalLayerId } from '@/core/layers/ids';
+import { externalLayerId, sanitizeExternalLayerId } from '@/core/layers/ids';
+import { derivedTimeExtent } from '@/core/time/render-time';
 import { parseTime } from '@/core/time/temporal';
 import { ingest } from '@/extensions/sources/registry';
 import { goToChapter, loadStory } from '@/stories';
@@ -20,6 +21,7 @@ import {
   isBounds,
   isLngLat,
   PRIMARY_LAYER_ID,
+  StoryInfo,
 } from './commands';
 
 export { PRIMARY_LAYER_ID };
@@ -64,6 +66,12 @@ function imagerySourceFromArgs(a: Record<string, unknown>): ImagerySource {
     return { type: 'image', url: a.url, coordinates: a.coordinates };
   }
   throw new Error('addImagery: provide tiles[], url + coordinates, or cog');
+}
+
+/** Internal id for an imagery id from a caller: one they added, or any id `listImagery` reports. */
+function imageryIdFor(id: string): string {
+  const own = sanitizeExternalLayerId(id);
+  return useImageryStore.getState().layers.some((l) => l.id === own) ? own : id;
 }
 
 function timeArg(v: unknown, name: string): number | undefined {
@@ -195,8 +203,7 @@ export async function executeCommand(method: CommandName, args: unknown): Promis
     case 'removeLayer': {
       const id = typeof a.id === 'string' ? a.id : null;
       if (!id) throw new Error('removeLayer: id is required');
-      const layerId = customLayers.get(id) ?? sanitizeExternalLayerId(id);
-      useLayersStore.getState().removeLayer(layerId);
+      useLayersStore.getState().removeLayer(customLayers.get(id) ?? id);
       customLayers.delete(id);
       return undefined;
     }
@@ -284,14 +291,14 @@ export async function executeCommand(method: CommandName, args: unknown): Promis
     case 'removeImagery': {
       const id = typeof a.id === 'string' ? a.id : null;
       if (!id) throw new Error('removeImagery: id is required');
-      useImageryStore.getState().removeImagery(sanitizeExternalLayerId(id));
+      useImageryStore.getState().removeImagery(imageryIdFor(id));
       return undefined;
     }
 
     case 'listImagery': {
       return useImageryStore.getState().layers.map(
         (l): ImageryInfo => ({
-          id: l.origin === 'sdk' ? l.id.replace(/^sdk-/, '') : l.id,
+          id: l.origin === 'sdk' ? externalLayerId(l.id) : l.id,
           name: l.name,
           origin: l.origin,
           visible: l.visible,
@@ -316,12 +323,22 @@ export async function executeCommand(method: CommandName, args: unknown): Promis
 
     case 'setTime': {
       const time = useTimeStore.getState();
+      // Data that arrived while the range was locked was never looked at, so derive it here.
+      const releaseExtent = () => {
+        time.configure({ lockExtent: false });
+        time.setDerivedExtent(derivedTimeExtent(useLayersStore.getState().layers));
+      };
+      const release = a.start === null || a.end === null;
       if (a.enabled === false) {
         time.disable();
+        if (release) releaseExtent();
         return undefined;
       }
-      const start = timeArg(a.start, 'start');
-      const end = timeArg(a.end, 'end');
+      const start = timeArg(a.start ?? undefined, 'start');
+      const end = timeArg(a.end ?? undefined, 'end');
+      if (release && (start !== undefined || end !== undefined)) {
+        throw new Error('setTime: null releases the whole range; give both start and end to set one');
+      }
       const opts: TimeConfigureOptions = {};
       if (start !== undefined || end !== undefined) {
         const extent = time.extent;
@@ -362,7 +379,10 @@ export async function executeCommand(method: CommandName, args: unknown): Promis
           return { t, text: cap.text };
         });
       }
-      time.enable(opts);
+      if (release) releaseExtent();
+      // enable() starts a fresh timeline; one that is already on keeps what this call leaves out.
+      if (time.enabled) time.configure(opts);
+      else time.enable(opts);
       if (typeof a.playing === 'boolean') {
         if (a.playing) useTimeStore.getState().play();
         else useTimeStore.getState().pause();
@@ -381,10 +401,11 @@ export async function executeCommand(method: CommandName, args: unknown): Promis
         throw new Error('setCompare: left must be an imagery id or list of ids');
       }
       const known = new Set(useImageryStore.getState().layers.map((l) => l.id));
-      const left = (raw as string[]).map((id) => (known.has(id) ? id : sanitizeExternalLayerId(id)));
-      for (const id of left) {
-        if (!known.has(id)) throw new Error(`setCompare: unknown imagery "${id}"`);
-      }
+      const left = (raw as string[]).map((id) => {
+        const internal = imageryIdFor(id);
+        if (!known.has(internal)) throw new Error(`setCompare: unknown imagery "${id}"`);
+        return internal;
+      });
       compare.start({
         left,
         leftLabel: typeof a.leftLabel === 'string' ? a.leftLabel : null,
@@ -400,7 +421,8 @@ export async function executeCommand(method: CommandName, args: unknown): Promis
       }
       const chapter = typeof a.chapter === 'number' || typeof a.chapter === 'string' ? a.chapter : undefined;
       const story = await loadStory(a.url as string, { chapter });
-      return { title: story.title, chapters: story.chapters.map((c) => ({ id: c.id, title: c.title })) };
+      const info: StoryInfo = { title: story.title, chapters: story.chapters.map((c) => ({ id: c.id, title: c.title })) };
+      return info;
     }
 
     case 'setStoryChapter': {
