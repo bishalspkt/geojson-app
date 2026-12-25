@@ -44,16 +44,6 @@ Analysis features for time-varying, terrain-heavy data; a faster, redesigned and
 - A chapter opened from a link over 3D terrain lands at its intended zoom (MapLibre re-derives the zoom from the camera altitude when terrain heights arrive mid-flight; still needed on 6.11).
 - COG tiles that are cancelled mid-read no longer leave unhandled promise rejections (geotiff's shared block cache).
 - Marker icons (`marker-symbol`) now appear on the compare map and after theme swaps (a shared "already loaded" cache skipped adding them to new maps).
-- The Layers panel no longer breaks on features whose name is a number or an object. Numeric names (house numbers, zone ids) now show in the panel, the context menu and the hover card.
-- When imports overlap, a slow older one no longer replaces newer data or a story opened after it.
-- An import that fails leaves the open story open.
-- Closing a story, or importing over it, removes `?story=` and `&chapter=` from the address bar, so a reload no longer reopens it.
-- "Clear all" in the Layers panel keeps the layers of an open story.
-- If another story fails to open, the open one stays readable and a message says why; a story that loads slowly no longer wipes a newer one.
-- Address results in search show the street, number and district, and Enter picks the first result.
-- "Copy JSON" in the properties dialog says so when the browser blocks the clipboard; the Embed panel's iframe code now allows copying.
-- When the map can't start, the message gives the reason (e.g. WebGL is off) instead of always blaming the connection, and embeds send the host page an `error` event with code `load_failed`.
-- The compass arrow points north; it was 45° off.
 
 ## 2.0.0 — 2026-07-04
 
