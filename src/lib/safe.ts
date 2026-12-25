@@ -27,8 +27,9 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ESCAPES[c]);
 }
 
-const ANCHOR_RE = /<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a\s*>/gi;
-const TAG_RE = /<[^>]*>/g;
+/** Any tag. Each attempt gives up at the next `<`, so time stays proportional to the input however broken it is. */
+const TAG_RE = /<(?:(?:[^<>"']|"[^"<]*"|'[^'<]*')*|[^<>]*)>/g;
+const HREF_RE = /\bhref\s*=\s*(["'])(.*?)\1/i;
 
 /** Undo the few entities attribution strings commonly carry, so re-escaping doesn't double them. */
 function decodeBasicEntities(text: string): string {
@@ -42,8 +43,6 @@ function decodeBasicEntities(text: string): string {
     .replace(/&amp;/gi, '&');
 }
 
-const plain = (html: string) => escapeHtml(decodeBasicEntities(html.replace(TAG_RE, '')));
-
 /**
  * Attribution strings are rendered as HTML by MapLibre's attribution control.
  * Keep only text and `<a href="http(s)://…">` links (opened in a new tab);
@@ -53,15 +52,27 @@ export function sanitizeAttribution(html: string | undefined | null): string | u
   if (!html) return undefined;
   let out = '';
   let last = 0;
-  for (const m of html.matchAll(ANCHOR_RE)) {
-    out += plain(html.slice(last, m.index));
-    const href = httpUrl(decodeBasicEntities(m[2]));
-    const label = plain(m[3]);
-    out += href
-      ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
-      : label;
-    last = m.index + m[0].length;
+  let link: { href: string | null; label: string } | null = null;
+  const addText = (raw: string) => {
+    const text = escapeHtml(decodeBasicEntities(raw));
+    if (link) link.label += text;
+    else out += text;
+  };
+  for (const m of html.matchAll(TAG_RE)) {
+    const tag = m[0];
+    addText(html.slice(last, m.index));
+    last = m.index + tag.length;
+    if (!link) {
+      const href = /^<a\b/i.test(tag) && HREF_RE.exec(tag);
+      if (href) link = { href: httpUrl(decodeBasicEntities(href[2])), label: '' };
+    } else if (/^<\/a\s*>$/i.test(tag)) {
+      out += link.href
+        ? `<a href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${link.label}</a>`
+        : link.label;
+      link = null;
+    }
   }
-  out += plain(html.slice(last));
+  addText(html.slice(last));
+  if (link) out += link.label; // never closed: keep the text only
   return out.trim() || undefined;
 }
