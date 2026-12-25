@@ -2,7 +2,7 @@ import { Feature, FeatureCollection } from 'geojson';
 import { LayerDisplay, LayerId, LayerOrigin, LegendSpec, TemporalConfig } from '@/types';
 import { useLayersStore } from '@/state/layers-store';
 import { useUiStore } from '@/state/ui-store';
-import { getBoundingBox } from '@/core/camera/focus';
+import { boundsToFit } from '@/core/camera/focus';
 import { detectTemporalConfig } from '@/core/time/temporal';
 
 /** The ways data can enter the app. Providers declare which they understand. */
@@ -106,7 +106,8 @@ export async function ingest(input: SourceInput, opts: IngestOptions = {}): Prom
 
   if (opts.fit !== false && collection.features.length > 0) {
     try {
-      useUiStore.getState().requestFocus({ kind: 'bounds', bounds: getBoundingBox(collection) });
+      const bounds = boundsToFit(collection);
+      if (bounds) useUiStore.getState().requestFocus({ kind: 'bounds', bounds });
     } catch {
       // Unfittable geometry (e.g. empty coords) — leave the camera alone.
     }

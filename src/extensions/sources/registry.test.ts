@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Feature } from 'geojson';
 import { nameFromFile } from './builtin/geojson';
 import { resetLayerIdCounter, useLayersStore } from '@/state/layers-store';
+import { useNotifyStore } from '@/state/notify-store';
 import { useUiStore } from '@/state/ui-store';
 import {
   geojsonDataProvider,
@@ -24,6 +25,7 @@ beforeEach(() => {
   resetLayerIdCounter();
   useLayersStore.setState({ layers: [], selection: null, hiddenFeatureIds: new Set() });
   useUiStore.setState({ focusRequest: null });
+  useNotifyStore.setState({ notices: [] });
 });
 
 describe('toFeatureCollection', () => {
@@ -82,6 +84,20 @@ describe('ingest', () => {
   it('does not emit a focus request for empty collections', async () => {
     await ingest({ kind: 'data', data: { type: 'FeatureCollection', features: [] } }, {});
     expect(useUiStore.getState().focusRequest).toBeNull();
+  });
+
+  it('adds features without geometry and leaves the camera alone', async () => {
+    const result = await ingest({ kind: 'data', data: { type: 'Feature', geometry: null, properties: {} } });
+    expect(result.featureCount).toBe(1);
+    expect(useUiStore.getState().focusRequest).toBeNull();
+    expect(useNotifyStore.getState().notices).toEqual([]);
+  });
+
+  it('says so when the coordinates are not longitude and latitude', async () => {
+    const utm: Feature = { type: 'Feature', geometry: { type: 'Point', coordinates: [334873, 6252266] }, properties: {} };
+    expect((await ingest({ kind: 'data', data: utm })).featureCount).toBe(1);
+    expect(useUiStore.getState().focusRequest).toBeNull();
+    expect(useNotifyStore.getState().notices).toMatchObject([{ message: expect.stringContaining('longitude and latitude') }]);
   });
 });
 

@@ -2,17 +2,36 @@ import type * as maplibregl from 'maplibre-gl';
 import { bbox } from '@turf/bbox';
 import { Feature, GeoJSON } from 'geojson';
 import { MapFocusTarget } from '@/types';
+import { notify } from '@/state/notify-store';
 import { showLocateDot } from '../overlays/locate';
 import { easeInOutQuad, flightDurationMs } from './flight';
 
 export type LngLatBounds = [[number, number], [number, number]];
 
-export function getBoundingBox(geoJson: GeoJSON | Feature): LngLatBounds {
-  const b = bbox(geoJson as Parameters<typeof bbox>[0]);
+/** Infinite when there are no coordinates. A `bbox` member may be 3D (west, south, bottom, east, …) or out of date. */
+const measure = (geoJson: GeoJSON | Feature) => bbox(geoJson as Parameters<typeof bbox>[0], { recompute: true });
+
+/**
+ * The box around the data's coordinates, or null when there is none to show:
+ * no geometry, or coordinates that aren't degrees (projected data).
+ * MapLibre throws on both.
+ */
+export function getBoundingBox(geoJson: GeoJSON | Feature): LngLatBounds | null {
+  const [west, south, east, north] = measure(geoJson);
+  if (![west, south, east, north].every(Number.isFinite) || south < -90 || north > 90) return null;
   return [
-    [b[0], b[1]],
-    [b[2], b[3]],
+    [west, south],
+    [east, north],
   ];
+}
+
+/** `getBoundingBox` for moving the camera there: when the coordinates are the reason it can't, the user is told. */
+export function boundsToFit(geoJson: GeoJSON | Feature): LngLatBounds | null {
+  const bounds = getBoundingBox(geoJson);
+  if (!bounds && measure(geoJson)[0] !== Infinity) {
+    notify("The map can't zoom to this data: some coordinates aren't longitude and latitude in degrees.");
+  }
+  return bounds;
 }
 
 export type FocusPadding = number | { top: number; right: number; bottom: number; left: number };
@@ -41,8 +60,9 @@ export function executeFocus(
   switch (target.kind) {
     case 'feature': {
       const feature = resolveFeature(target.featureId);
-      if (!feature) return;
-      map.fitBounds(getBoundingBox(feature), { padding, maxZoom, maxDuration });
+      const bounds = feature && boundsToFit(feature);
+      if (!bounds) return;
+      map.fitBounds(bounds, { padding, maxZoom, maxDuration });
       return;
     }
     case 'bounds': {

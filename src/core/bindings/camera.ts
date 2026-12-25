@@ -50,12 +50,21 @@ export function bindCamera(map: maplibregl.Map): EngineBinding {
     const kind = request.target.kind;
     // Fits are computed against the current padding, so bring it up to date first.
     if ((kind === 'bounds' || kind === 'feature') && !samePadding(map.getPadding(), insets)) map.setPadding({ ...insets });
-    executeFocus(
-      map,
-      request.target,
-      (fid) => findFeature(useLayersStore.getState().layers, fid)?.feature ?? null,
-      { padding: fitPadding(kind), viewPadding: { ...insets } },
-    );
+    try {
+      executeFocus(
+        map,
+        request.target,
+        (fid) => findFeature(useLayersStore.getState().layers, fid)?.feature ?? null,
+        { padding: fitPadding(kind), viewPadding: { ...insets } },
+      );
+    } catch (err) {
+      // MapLibre throws on places off the globe. Whoever asked is a store update, possibly
+      // inside a React commit or the engine's start, where a throw would take down the app.
+      console.warn('[geojson.app] the camera could not move to', request.target, err);
+      flying = null;
+      useUiStore.getState().markFocusSettled(request.seq);
+      return;
+    }
     // A reader's gesture mid-flight hands the camera to them.
     let interrupted = false;
     const onGesture = (e: { originalEvent?: unknown }) => {
