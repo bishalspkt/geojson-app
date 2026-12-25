@@ -14,18 +14,23 @@ const SPACE_DATETIME_RE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}.*)$/;
 /** Epoch-seconds values are accepted between these bounds (1973 → 5138). */
 const MIN_EPOCH_SECONDS = 1e8;
 const MAX_EPOCH_SECONDS = 1e11;
+/** As seconds this is the year 2286, so a field with a number this large is in milliseconds. */
+const SURELY_MS = 1e10;
+
+const isYearNumber = (value: number) => Number.isInteger(value) && value >= 1000 && value <= 9999;
 
 /**
  * Parse a property value into epoch milliseconds.
  * Accepts ISO-8601 strings (date or date-time, `T` or space separator),
  * `YYYY`, `YYYY-MM`, 4-digit year numbers, epoch ms, and epoch seconds.
- * Returns null for anything that isn't a plausible instant.
+ * Returns null for anything that isn't a plausible instant. `epochMs`: the
+ * value comes from a field known to be in milliseconds (TemporalConfig.epochMs).
  */
-export function parseTime(value: unknown): number | null {
+export function parseTime(value: unknown, epochMs = false): number | null {
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return null;
-    if (Number.isInteger(value) && value >= 1000 && value <= 9999) return Date.UTC(value, 0, 1);
-    if (Math.abs(value) >= MAX_EPOCH_SECONDS) return value;
+    if (isYearNumber(value)) return Date.UTC(value, 0, 1);
+    if (epochMs || Math.abs(value) >= MAX_EPOCH_SECONDS) return value;
     if (value >= MIN_EPOCH_SECONDS) return value * 1000;
     return null;
   }
@@ -61,12 +66,12 @@ export interface TrackPart {
   times: number[];
 }
 
-function parseTimeArray(raw: unknown, expectedLength: number): number[] | null {
+function parseTimeArray(raw: unknown, expectedLength: number, epochMs?: boolean): number[] | null {
   if (!Array.isArray(raw) || raw.length !== expectedLength || expectedLength < 2) return null;
   const out: number[] = new Array(raw.length);
   let prev = -Infinity;
   for (let i = 0; i < raw.length; i++) {
-    const t = parseTime(raw[i]);
+    const t = parseTime(raw[i], epochMs);
     if (t === null) return null;
     // Enforce monotonic time so interpolation is always well-defined.
     prev = Math.max(prev, t);
@@ -79,19 +84,19 @@ function parseTimeArray(raw: unknown, expectedLength: number): number[] | null {
  * Per-vertex times for an animated line. LineString expects a flat array;
  * MultiLineString expects one array per part. Null when absent/misaligned.
  */
-export function trackParts(feature: Feature, field: string): TrackPart[] | null {
+export function trackParts(feature: Feature, field: string, epochMs?: boolean): TrackPart[] | null {
   const raw = getPropertyPath(feature.properties, field);
   const g = feature.geometry;
   if (!g || raw == null) return null;
   if (g.type === 'LineString') {
-    const times = parseTimeArray(raw, g.coordinates.length);
+    const times = parseTimeArray(raw, g.coordinates.length, epochMs);
     return times ? [{ coords: g.coordinates, times }] : null;
   }
   if (g.type === 'MultiLineString') {
     if (!Array.isArray(raw) || raw.length !== g.coordinates.length) return null;
     const parts: TrackPart[] = [];
     for (let i = 0; i < g.coordinates.length; i++) {
-      const times = parseTimeArray(raw[i], g.coordinates[i].length);
+      const times = parseTimeArray(raw[i], g.coordinates[i].length, epochMs);
       if (!times) return null;
       parts.push({ coords: g.coordinates[i], times });
     }
@@ -103,10 +108,10 @@ export function trackParts(feature: Feature, field: string): TrackPart[] | null 
 /** [start, end] of one feature under a temporal config, or null if it has no time. */
 export function featureInterval(feature: Feature, cfg: TemporalConfig): TimeExtent | null {
   const props = feature.properties;
-  let t0 = cfg.startField ? parseTime(getPropertyPath(props, cfg.startField)) : null;
-  let t1 = cfg.endField ? parseTime(getPropertyPath(props, cfg.endField)) : null;
+  let t0 = cfg.startField ? parseTime(getPropertyPath(props, cfg.startField), cfg.epochMs) : null;
+  let t1 = cfg.endField ? parseTime(getPropertyPath(props, cfg.endField), cfg.epochMs) : null;
   if (cfg.coordTimesField) {
-    const parts = trackParts(feature, cfg.coordTimesField);
+    const parts = trackParts(feature, cfg.coordTimesField, cfg.epochMs);
     if (parts) {
       let lo = Infinity;
       let hi = -Infinity;
@@ -157,7 +162,14 @@ const END_KEYS = ['end', 'endtime', 'end_time', 'until', 'stop'];
 const COORD_TIME_KEYS = ['coordTimes', 'coordinateProperties.times'];
 const DETECT_SAMPLE = 300;
 
-function findKey(sample: Feature[], candidates: string[]): string | undefined {
+/** Whether a field's numbers are milliseconds. Every feature counts: one large value settles it. */
+function isEpochMsField(features: Feature[], path: string): boolean {
+  const settles = (v: unknown): boolean =>
+    Array.isArray(v) ? v.some(settles) : typeof v === 'number' && Number.isFinite(v) && Math.abs(v) >= SURELY_MS;
+  return features.some((f) => settles(getPropertyPath(f.properties, path)));
+}
+
+function findKey(features: Feature[], sample: Feature[], candidates: string[]): string | undefined {
   // Map lower-case → actual key, from whatever keys the sample uses.
   const actual = new Map<string, string>();
   for (const f of sample) {
@@ -169,13 +181,14 @@ function findKey(sample: Feature[], candidates: string[]): string | undefined {
   for (const candidate of candidates) {
     const key = actual.get(candidate);
     if (!key) continue;
+    const epochMs = isEpochMsField(features, key);
     let present = 0;
     let parsed = 0;
     for (const f of sample) {
       const v = f.properties?.[key];
       if (v == null || v === '') continue;
       present++;
-      if (parseTime(v) !== null) parsed++;
+      if (parseTime(v, epochMs) !== null) parsed++;
     }
     if (present >= sample.length * 0.5 && parsed >= present * 0.9) return key;
   }
@@ -196,18 +209,20 @@ export function detectTemporalConfig(features: Feature[]): TemporalConfig | unde
   const cfg: TemporalConfig = {};
   const lines = sample.filter((f) => f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString');
   for (const key of COORD_TIME_KEYS) {
-    if (lines.some((f) => trackParts(f, key) !== null)) {
+    const epochMs = isEpochMsField(features, key);
+    if (lines.some((f) => trackParts(f, key, epochMs) !== null)) {
       cfg.coordTimesField = key;
       break;
     }
   }
-  const start = findKey(sample, START_KEYS);
+  const start = findKey(features, sample, START_KEYS);
   if (start) {
     cfg.startField = start;
-    const end = findKey(sample, END_KEYS);
+    const end = findKey(features, sample, END_KEYS);
     if (end) cfg.endField = end;
   }
   if (!cfg.startField && !cfg.coordTimesField) return undefined;
+  if ([cfg.startField, cfg.endField, cfg.coordTimesField].some((f) => f && isEpochMsField(features, f))) cfg.epochMs = true;
 
   const extent = layerTimeExtent({ features, temporal: cfg });
   if (!extent || extent[1] <= extent[0]) return undefined;

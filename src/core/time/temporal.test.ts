@@ -123,6 +123,42 @@ describe('detectTemporalConfig', () => {
   });
 });
 
+describe('epoch milliseconds around 1970', () => {
+  const FEB_1971 = 34_905_600_000;
+  const JAN_2020 = 1_577_836_800_000;
+  const extentOf = (features: Feature[]) => layerTimeExtent({ features, temporal: detectTemporalConfig(features) });
+
+  it('are not read as seconds when the field is clearly in milliseconds', () => {
+    expect(extentOf([pt({ time: FEB_1971 }), pt({ time: JAN_2020 })])).toEqual([FEB_1971, JAN_2020]);
+    expect(extentOf([pt({ time: FEB_1971 }), pt({ time: FEB_1971 + 1000 })])).toEqual([FEB_1971, FEB_1971 + 1000]);
+  });
+
+  it('count when they are too small to look like a time on their own', () => {
+    const times = [-FEB_1971, -5000, 0, 60_000, JAN_2020]; // 1968, then the hours around the epoch
+    expect(extentOf(times.map((time) => pt({ time })))).toEqual([-FEB_1971, JAN_2020]);
+  });
+
+  it('are recognised from any feature, not only the sampled ones', () => {
+    const features = Array.from({ length: 1000 }, (_, i) => pt({ time: 2e8 + i }));
+    features[999] = pt({ time: JAN_2020 });
+    expect(extentOf(features)).toEqual([2e8, JAN_2020]);
+  });
+
+  it('work for end fields and per-vertex times', () => {
+    expect(extentOf([pt({ start: 2e8, end: 5e9 }), pt({ start: 6e9, end: JAN_2020 })])).toEqual([2e8, JAN_2020]);
+    const track = line([[0, 0], [1, 0], [2, 0]], { coordTimes: [0, 2e8, JAN_2020] });
+    const cfg = detectTemporalConfig([track])!;
+    expect(trackParts(track, 'coordTimes', cfg.epochMs)?.[0].times).toEqual([0, 2e8, JAN_2020]);
+    expect(featureInterval(track, cfg)).toEqual([0, JAN_2020]);
+  });
+
+  it('leave seconds and years alone', () => {
+    expect(extentOf([pt({ time: 34_905_600 * 10 }), pt({ time: 1_577_836_800 })])).toEqual([349_056_000_000, JAN_2020]);
+    expect(extentOf([pt({ start: 2019, end: JAN_2020 }), pt({ start: 2018, end: JAN_2020 })])).toEqual([Date.UTC(2018, 0, 1), JAN_2020]);
+    expect(detectTemporalConfig([pt({ time: 12 }), pt({ time: 40 })])).toBeUndefined();
+  });
+});
+
 describe('tracks', () => {
   const f = line([[0, 0], [10, 0], [10, 10]], { coordTimes: [0, 1e12, 3e12].map((ms) => new Date(ms).toISOString()) });
 

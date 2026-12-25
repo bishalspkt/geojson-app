@@ -211,7 +211,7 @@ export function createTrackFollower(map: maplibregl.Map, options: TrackFollowerO
     const field = layer.temporal?.coordTimesField;
     cachedFeatures = layer.features;
     cachedTracks = field
-      ? layer.features.flatMap((f) => trackParts(f, field) ?? []).filter((p) => p.coords.length > 1).map(measureTrack)
+      ? layer.features.flatMap((f) => trackParts(f, field, layer.temporal?.epochMs) ?? []).filter((p) => p.coords.length > 1).map(measureTrack)
       : [];
     return cachedTracks;
   }
