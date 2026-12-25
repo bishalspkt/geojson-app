@@ -25,7 +25,7 @@ npm run test:e2e   # Playwright smoke tests of the build in Chrome (after build)
 
 CI runs the same gates plus the embed-size guard on every push/PR (`.github/workflows/ci.yml`).
 
-**Testing**: unit tests live next to their modules (`*.test.ts`) and run in Node with no mocks — the `core/`/`state/`/`integrations/` layers are framework-free by design. New store logic, executor commands, and source providers should land with tests; (`npm run test:watch` for TDD.)
+**Testing**: unit tests live next to their modules (`*.test.ts`) and run in Node with no mocks — the `core/`/`state/`/`integrations/` layers are framework-free by design. New store logic, executor commands, and source providers should land with tests (`npm run test:watch` reruns them as you type).
 
 **Browser smoke tests** (`e2e/`) run the production build in a real browser: import, selection, theme swap, measure, search, a story, the phone layout, and a third-party page driving the map through `embed.js`. Third-party hosts are stubbed in `e2e/fixtures.ts`, so a new external host has to be added there. Any error in the page's console fails the test. Locally they use your installed Chrome; `E2E_PORT=4180 npm run test:e2e` picks another port.
 

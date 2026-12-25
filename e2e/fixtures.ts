@@ -1,4 +1,4 @@
-import { deflateSync, crc32 } from 'node:zlib';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { test as base, expect, type Page, type Route } from '@playwright/test';
 
 /** A solid-colour RGB PNG. (128,0,0) decodes to 0 m in the Terrarium elevation encoding. */
@@ -27,6 +27,19 @@ function solidPng(size: number, rgb: [number, number, number]): Buffer {
 
 /** Layers of the Protomaps basemap schema (v4); MapLibre logs an error for style layers without one. */
 const BASEMAP_LAYERS = ['boundaries', 'buildings', 'earth', 'landcover', 'landuse', 'places', 'pois', 'roads', 'water'];
+
+/** A vector tile that is all water: one polygon over the whole tile in the layer `water`. */
+const WATER_TILE = (() => {
+  const field = (tag: number, bytes: number[]) => [tag, bytes.length, ...bytes];
+  // Move to 0,0; three lines round the 4096-unit square; close.
+  const square = [9, 0, 0, 26, 0x80, 0x40, 0, 0, 0x80, 0x40, 0xff, 0x3f, 0, 15];
+  const polygon = [0x18, 3, ...field(0x22, square)];
+  const layer = [0x78, 2, ...field(0x0a, [...Buffer.from('water')]), ...field(0x12, polygon), 0x28, 0x80, 0x20];
+  return Buffer.from(field(0x1a, layer));
+})();
+
+/** What the basemap paints water with (Protomaps light and dark). */
+export const WATER = { light: [128, 222, 234], dark: [49, 53, 63] };
 
 const FLAT_TERRAIN = solidPng(256, [128, 0, 0]);
 const MARKER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"><circle cx="7.5" cy="7.5" r="6"/></svg>';
@@ -67,15 +80,17 @@ async function stubThirdParties(page: Page, unexpected: string[]) {
       const url = new URL(route.request().url());
       switch (url.hostname) {
         case 'tiles.geojson.app':
-          return url.pathname.endsWith('.json')
-            ? json(route, {
-                tilejson: '3.0.0',
-                tiles: ['https://tiles.geojson.app/stub/{z}/{x}/{y}.mvt'],
-                minzoom: 0,
-                maxzoom: 15,
-                vector_layers: BASEMAP_LAYERS.map((id) => ({ id, fields: {} })),
-              })
-            : reply(route, Buffer.alloc(0), 'application/x-protobuf');
+          if (url.pathname.endsWith('.mvt')) return reply(route, WATER_TILE, 'application/x-protobuf');
+          if (/^\/\d{8}\.json$/.test(url.pathname)) {
+            return json(route, {
+              tilejson: '3.0.0',
+              tiles: ['https://tiles.geojson.app/stub/{z}/{x}/{y}.mvt'],
+              minzoom: 0,
+              maxzoom: 15,
+              vector_layers: BASEMAP_LAYERS.map((id) => ({ id, fields: {} })),
+            });
+          }
+          break;
         case 'protomaps.github.io':
           if (url.pathname.endsWith('.json')) return json(route, {});
           if (url.pathname.endsWith('.png')) return reply(route, solidPng(1, [0, 0, 0]), 'image/png');
@@ -92,18 +107,21 @@ async function stubThirdParties(page: Page, unexpected: string[]) {
           return reply(route, '', 'text/javascript');
         case 'host.example':
           return route.fallback();
-        default:
-          unexpected.push(url.href);
-          return route.abort();
       }
+      // Only in builds with a PostHog token (a local .env); CI has none.
+      if (url.hostname.endsWith('.posthog.com')) {
+        const script = route.request().resourceType() === 'script';
+        return script ? reply(route, '', 'text/javascript') : json(route, {});
+      }
+      unexpected.push(url.href);
+      return route.abort();
     },
   );
 }
 
 /**
  * `page` with third parties stubbed. The test fails if the page logged an
- * error (including Content-Security-Policy violations), threw, or called a
- * host nobody listed above.
+ * error, threw, or called a host nobody listed above.
  */
 export const test = base.extend({
   page: async ({ page }, runTest) => {
@@ -132,6 +150,17 @@ export async function closeMenu(page: Page) {
     await page.evaluate(() => window.dispatchEvent(new MouseEvent('click')));
     await expect(page.getByRole('menu')).toBeHidden({ timeout: 250 });
   }).toPass();
+}
+
+/** The colour on screen at a point, as [red, green, blue]. */
+export async function colourAt(page: Page, x: number, y: number): Promise<number[]> {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 }, scale: 'css' });
+  const data: Buffer[] = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  }
+  // One pixel: a filter byte, then its raw channels.
+  return [...inflateSync(Buffer.concat(data))].slice(1, 4);
 }
 
 /** Open the context menu on whatever is drawn at the middle of the map. */

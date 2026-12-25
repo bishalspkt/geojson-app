@@ -1,4 +1,4 @@
-import { closeMenu, expect, REMOTE_DATA_URL, rightClickMapCentre, SQUARE, test } from './fixtures';
+import { closeMenu, colourAt, expect, REMOTE_DATA_URL, rightClickMapCentre, SQUARE, test, WATER } from './fixtures';
 
 const layersButton = /^Layers/;
 
@@ -8,7 +8,9 @@ test('boots to a drawn map with the toolbar', async ({ page }) => {
   await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
   const tools = page.getByRole('navigation', { name: 'Map tools' });
   for (const name of ['Import', 'Layers', 'Measure']) await expect(tools.getByRole('button', { name })).toBeVisible();
-  // The engine is running once the map answers a right-click.
+  // The basemap is drawn (the stub tiles are all water)…
+  await expect.poll(() => colourAt(page, 900, 300)).toEqual(WATER.light);
+  // …and the engine is running once the map answers a right-click.
   await rightClickMapCentre(page, 'Add Marker');
 });
 
@@ -107,15 +109,13 @@ test('search pins a place', async ({ page }) => {
 });
 
 test('opens a story at a chapter and steps through it', async ({ page }) => {
-  await page.goto('/?story=bhotekoshi-2026');
-  const chapters = page.getByRole('list', { name: 'Chapters' });
-  await expect(page.getByText('The Bhote Koshi–Trishuli disaster', { exact: false }).first()).toBeVisible();
-  const before = new URL(page.url()).searchParams.get('chapter');
+  await page.goto('/?story=bhotekoshi-2026&chapter=corridor');
+  await expect(page.getByText(/^2 of \d+$/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'A corridor of trade, power and towns' })).toBeVisible();
   await page.keyboard.press('ArrowRight');
-  await expect(async () => {
-    expect(new URL(page.url()).searchParams.get('chapter')).not.toBe(before);
-  }).toPass();
-  await expect(chapters.or(page.getByRole('heading')).first()).toBeVisible();
+  await expect(page.getByText(/^3 of \d+$/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The mountain fails' })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]chapter=source(&|$)/);
 });
 
 test.describe('phone', () => {
@@ -127,7 +127,10 @@ test.describe('phone', () => {
     await tools.getByRole('button', { name: 'Import' }).tap();
     await expect(page.getByText('Try a demo')).toBeVisible();
     await expect(page.getByRole('button', { name: /Collapse|Expand/ }).first()).toBeVisible();
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow).toBeLessThanOrEqual(0);
+    // The bar is fixed, so the page's own width would not show it overflowing.
+    expect(await tools.evaluate((bar) => bar.scrollWidth - bar.clientWidth)).toBeLessThanOrEqual(0);
+    const box = await tools.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375);
   });
 });

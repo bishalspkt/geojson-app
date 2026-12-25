@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && tsc -p tsconfig.node.json && vite build && vite build --config vite.embed.config.ts",
+    "build": "tsc && tsc -p tsconfig.node.json --noEmit && vite build && vite build --config vite.embed.config.ts",
     "build:embed": "vite build --config vite.embed.config.ts",
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
