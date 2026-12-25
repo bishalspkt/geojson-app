@@ -65,6 +65,30 @@ test('a third-party page drives the map through embed.js', async ({ page, baseUR
   }).toPass({ timeout: 20_000 });
 });
 
+// Some sites show embeds this way. The page then has no origin, so MapLibre can't
+// load its worker from ours and starts it from a `data:` address instead.
+test('an embed draws its data inside a sandboxed frame', async ({ page, baseURL }) => {
+  // The site lets any origin read its files; `vite preview` doesn't.
+  await page.route(`${baseURL}/**`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } });
+  });
+  await page.route(HOST_URL, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><title>host</title><link rel="icon" href="data:,">
+        <iframe sandbox="allow-scripts" style="width:900px;height:600px;border:0" src="${baseURL}/?embed=1&chrome=none&center=0,0&zoom=3&geojson=${encodeURIComponent(REMOTE_DATA_URL)}"></iframe>
+        <script>window.clicks = []; addEventListener('message', (e) => e.data.event === 'click' && clicks.push(e.data));</script>`,
+    }),
+  );
+  await page.goto(HOST_URL);
+  await expect(async () => {
+    await page.mouse.click(450, 300);
+    const clicks = await page.evaluate(() => JSON.stringify((window as unknown as { clicks: unknown[] }).clicks));
+    expect(clicks).toContain('Test Square');
+  }).toPass({ timeout: 20_000 });
+});
+
 test('embed URL parameters set the data, theme and chrome', async ({ page }) => {
   await page.goto(`/?embed=1&chrome=full&theme=dark&geojson=${encodeURIComponent(REMOTE_DATA_URL)}`);
   await expect(page.locator('html')).toHaveClass(/dark/);

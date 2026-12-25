@@ -7,17 +7,15 @@ const MAPLIBRE_DIST = path.resolve(import.meta.dirname, 'node_modules/maplibre-g
 const MAPLIBRE_VERSION: string = JSON.parse(
   fs.readFileSync(path.resolve(import.meta.dirname, 'node_modules/maplibre-gl/package.json'), 'utf8'),
 ).version
-const MAPLIBRE_FILES = ['maplibre-gl.mjs', 'maplibre-gl-shared.mjs', 'maplibre-gl-worker.mjs']
+const MAPLIBRE_FILES = ['maplibre-gl.mjs', 'maplibre-gl-worker.mjs']
 /** Versioned, so it can be cached forever. */
 const MAPLIBRE_BASE = `/vendor/maplibre-gl@${MAPLIBRE_VERSION}/`
 
 /**
- * MapLibre 6 ships as three ES modules: the main-thread module and the worker
- * both import `maplibre-gl-shared.mjs`. Bundling would give the worker its own
- * copy of that shared code (~140 kB gzipped, downloaded twice). In production
- * we serve MapLibre's files as-is from a versioned path instead, so the shared
- * module is fetched once and reused by the worker; the app imports
- * `maplibre-gl` from there, and the page preloads it.
+ * In production MapLibre's own files are served as they are from a versioned
+ * path instead of being bundled. Returning visitors then keep them across our
+ * deploys (they are most of the first download), and the library finds its
+ * worker next to itself. The page preloads the main file.
  */
 function maplibreVendor(): Plugin {
   return {
@@ -33,19 +31,19 @@ function maplibreVendor(): Plugin {
     }),
     generateBundle() {
       for (const file of MAPLIBRE_FILES) {
-        this.emitFile({
-          type: 'asset',
-          fileName: `vendor/maplibre-gl@${MAPLIBRE_VERSION}/${file}`,
-          source: fs.readFileSync(path.join(MAPLIBRE_DIST, file)),
-        })
+        const source = fs.readFileSync(path.join(MAPLIBRE_DIST, file))
+        // MapLibre 6.13 emptied a file we served, without an error anywhere.
+        if (!source.length) this.error(`maplibre-gl ${MAPLIBRE_VERSION} ships an empty ${file}: its file layout changed`)
+        this.emitFile({ type: 'asset', fileName: `vendor/maplibre-gl@${MAPLIBRE_VERSION}/${file}`, source })
       }
     },
-    transformIndexHtml: () =>
-      ['maplibre-gl.mjs', 'maplibre-gl-shared.mjs'].map((file) => ({
+    transformIndexHtml: () => [
+      {
         tag: 'link',
-        attrs: { rel: 'modulepreload', href: `${MAPLIBRE_BASE}${file}`, crossorigin: '' },
+        attrs: { rel: 'modulepreload', href: `${MAPLIBRE_BASE}maplibre-gl.mjs`, crossorigin: '' },
         injectTo: 'head' as const,
-      })),
+      },
+    ],
   }
 }
 
