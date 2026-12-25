@@ -26,7 +26,7 @@ Where geojson.app is heading, in rough priority order. The philosophy behind eve
 - **More source formats** — CSV/TSV (lat/lng columns), GPX, KML, TopoJSON, WKT as source providers. Each is a self-contained `SourceProvider` registration.
 - **Live MCP sessions (Shape B)** — Cloudflare Durable Object relay + `?session=` param so agents drive a map the user is watching. Reuses the frozen protocol envelope.
 - **Shareable state links** — encode layers (small data inline, large by URL) + camera + theme into a share URL. Static-only, no backend.
-- **PMTiles overlays** — user-supplied PMTiles archives as overlay layers (protomaps/pmtiles is already a dependency).
+- **PMTiles overlays** — user-supplied PMTiles archives as overlay layers (needs the `pmtiles` package).
 
 ## Longer term
 

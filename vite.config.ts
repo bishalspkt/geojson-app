@@ -1,5 +1,5 @@
 import { defineConfig, type Plugin } from 'vite'
-import react from '@vitejs/plugin-react-swc'
+import react from '@vitejs/plugin-react'
 import path from 'path'
 import fs from 'fs'
 
@@ -25,7 +25,7 @@ function maplibreVendor(): Plugin {
     apply: 'build',
     config: () => ({
       build: {
-        rollupOptions: {
+        rolldownOptions: {
           external: ['maplibre-gl'],
           output: { paths: { 'maplibre-gl': `${MAPLIBRE_BASE}maplibre-gl.mjs` } },
         },

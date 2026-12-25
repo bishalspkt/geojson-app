@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Development Commands
 
 ```bash
-npm install          # Install dependencies (Node ≥ 22.12; .nvmrc = 24)
+npm install          # Install dependencies (Node 26 — see .nvmrc)
 npm run dev          # Vite dev server
 npm test             # Vitest — colocated *.test.ts, Node env, no mocks (core/state/integrations)
 npm run build        # tsc (TS 7) type-check + app build + embed SDK build (all must pass)

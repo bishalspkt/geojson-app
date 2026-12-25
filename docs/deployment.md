@@ -12,7 +12,7 @@ photon.komoot.io       Komoot             ← place search API (third-party)
 ## The app (Cloudflare Pages)
 
 - `main` is production. Pushing to `main` triggers a Pages build; the CI workflow (`.github/workflows/ci.yml`) runs the same `lint → test → build` gates on every push/PR, so a red CI means don't expect the deploy to be healthy.
-- Build command `npm run build` produces `dist/` containing the SPA, `dist/embed.js` (the SDK served at `https://geojson.app/embed.js`), and `dist/vendor/maplibre-gl@<version>/` (MapLibre served unbundled so its worker shares code with the main thread). Node version: `.nvmrc` (24; ≥ 22.12 required).
+- Build command `npm run build` produces `dist/` containing the SPA, `dist/embed.js` (the SDK served at `https://geojson.app/embed.js`), and `dist/vendor/maplibre-gl@<version>/` (MapLibre served unbundled so its worker shares code with the main thread). Node version: `.nvmrc` (26). Vercel ignores that file and builds on the newest version `engines` allows, so keep the two in step.
 - Build-time environment variables (Pages project settings):
   - `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` — PostHog project token. Omit and analytics is disabled (the app opts out of capture entirely; local dev and forks run clean).
   - `VITE_PUBLIC_POSTHOG_HOST` — PostHog API host.
