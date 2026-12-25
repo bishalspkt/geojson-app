@@ -1,4 +1,4 @@
-import { closeMenu, colourAt, expect, REMOTE_DATA_URL, rightClickMapCentre, SQUARE, test, WATER } from './fixtures';
+import { closeMenu, colourAt, expect, REMOTE_DATA_URL, rightClickMapCentre, solidPng, SQUARE, test, WATER } from './fixtures';
 
 const layersButton = /^Layers/;
 
@@ -137,4 +137,59 @@ test.describe('phone', () => {
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(375);
   });
+});
+
+test('points are drawn on a globe with 3D terrain', async ({ page }) => {
+  // MapLibre 6.23.0 drew no points or labels here at mid zooms, and logged nothing.
+  // It takes ground above sea level: (135,208,0) is a 2000 m plateau.
+  await page.route('https://s3.amazonaws.com/**', (route) =>
+    route.fulfill({ body: solidPng(256, [135, 208, 0]), contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }),
+  );
+  const at = [85, 28];
+  const points = [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].map(([dx, dy]) => ({
+    type: 'Feature',
+    properties: { 'marker-color': '#ff00ff', 'marker-size': 'large' },
+    geometry: { type: 'Point', coordinates: [at[0] + dx, at[1] + dy] },
+  }));
+  await page.route('https://data.example.com/globe/*', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: route.request().url().endsWith('story.json')
+        ? {
+            version: 1,
+            title: 'Globe',
+            layers: [{ id: 'points', type: 'geojson', name: 'Points', url: 'https://data.example.com/globe/points.geojson' }],
+            chapters: [{ id: 'one', title: 'One', body: '', layers: ['points'], terrain: true, camera: { center: at, zoom: 10, pitch: 30, bearing: 0 } }],
+          }
+        : { type: 'FeatureCollection', features: points },
+    }),
+  );
+  await page.goto(`/?embed=1&chrome=none&projection=globe&story=${encodeURIComponent('https://data.example.com/globe/story.json')}`);
+
+  const magentaPixels = async () => {
+    const png = (await page.screenshot()).toString('base64');
+    return page.evaluate(async (data) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const { data: px } = context.getImageData(0, 0, image.width, image.height);
+      let count = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i] > 200 && px[i + 1] < 90 && px[i + 2] > 200) count++;
+      return count;
+    }, png);
+  };
+  // The points show at once and, when broken, disappear as the terrain arrives:
+  // wait until something was drawn and the picture has settled, then look.
+  await expect.poll(magentaPixels, { timeout: 20_000 }).toBeGreaterThan(0);
+  let last = -1;
+  await expect
+    .poll(async () => {
+      await page.waitForTimeout(1500);
+      const now = await magentaPixels();
+      const settled = Math.abs(now - last) < 50;
+      last = now;
+      return settled;
+    }, { timeout: 20_000 })
+    .toBe(true);
+  expect(last, 'marker-coloured pixels once settled').toBeGreaterThan(200);
 });
