@@ -41,6 +41,12 @@ describe('parseEmbedParams', () => {
     expect(config.projection).toBe('mercator');
   });
 
+  it('ignores a center whose latitude does not exist (lat/lng swapped)', () => {
+    expect(parseEmbedParams('?embed=1&center=-27.47,153.02&zoom=8')).toMatchObject({ center: DEFAULT_CENTER, zoom: 8 });
+    expect(parseEmbedParams('?embed=1&center=153.02,-27.47').center).toEqual([153.02, -27.47]);
+    expect(parseEmbedParams('?embed=1&center=190,90').center).toEqual([190, 90]);
+  });
+
   it('maps legacy controls=true to chrome=full and keeps the alias in sync', () => {
     const config = parseEmbedParams('?embed=1&controls=true');
     expect(config.chrome).toBe('full');

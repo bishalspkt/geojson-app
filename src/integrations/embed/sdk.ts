@@ -31,11 +31,24 @@ import {
   EmbedMethod,
   isProtocolMessage,
 } from './protocol';
+import type {
+  AddImageryArgs,
+  AddLayerArgs as AddLayerCommandArgs,
+  Bounds,
+  FitBoundsArgs as FitBoundsCommandArgs,
+  FlyToArgs,
+  ImageryInfo,
+  JumpToArgs,
+  LayerInfo,
+  LngLat,
+  SetCompareArgs,
+  SetTerrainArgs,
+  SetTimeArgs,
+  StoryInfo,
+} from '../commands';
+import { buildEmbedUrl, pickOrigin, resolveStoryOnHost } from './embed-url';
 
 // ---------- Public types ----------
-
-type LngLat = [number, number];
-type Bounds = [LngLat, LngLat];
 
 // `unknown`-typed GeoJSON. Embedders pass MapLibre/GeoJSON objects; we don't
 // pull in @types/geojson here to keep the bundle small.
@@ -43,7 +56,7 @@ type GeoJSONInput = string | Record<string, unknown>;
 
 export interface EmbedOptions {
   element: string | HTMLElement;
-  /** Story document URL (layers + chapters) to open on load. */
+  /** Story to open on load: a built-in story's name or a story document URL (relative to the host page). */
   story?: string;
   /** Initial story chapter (index or id). */
   chapter?: number | string;
@@ -51,6 +64,7 @@ export interface EmbedOptions {
   zoom?: number;
   theme?: 'light' | 'dark' | 'white' | 'grayscale' | 'black';
   projection?: 'mercator' | 'globe';
+  /** URL of a GeoJSON file; relative URLs resolve against the host page. */
   geojson?: string;
   interactive?: boolean;
   /** @deprecated use `chrome` instead. `true` ≡ `chrome: 'full'`. */
@@ -61,93 +75,11 @@ export interface EmbedOptions {
   height?: string;
 }
 
-export interface FlyToArgs {
-  center?: LngLat;
-  zoom?: number;
-  bearing?: number;
-  pitch?: number;
-  duration?: number;
-}
-
-export interface JumpToArgs {
-  center?: LngLat;
-  zoom?: number;
-  bearing?: number;
-  pitch?: number;
-}
-
-export interface FitBoundsArgs {
-  padding?: number;
-  duration?: number;
-  maxZoom?: number;
-}
-
-export interface AddLayerArgs {
-  id: string;
-  data: GeoJSONInput;
-  paint?: Record<string, unknown>;
-}
-
-export interface LayerInfo {
-  id: string;
-  name: string;
-  origin: string;
-  featureCount: number;
-  visible: boolean;
-}
-
-export interface AddImageryArgs {
-  id: string;
-  name?: string;
-  tiles?: string[];
-  tileSize?: number;
-  minzoom?: number;
-  maxzoom?: number;
-  bounds?: [number, number, number, number];
-  url?: string;
-  coordinates?: [LngLat, LngLat, LngLat, LngLat];
-  /** Cloud-optimised GeoTIFF URL, streamed at full resolution (bounds clips it). */
-  cog?: string;
-  opacity?: number;
-  visible?: boolean;
-  attribution?: string;
-  time?: { format: 'date' | 'datetime' | 'month'; default: string; stepMinutes?: number };
-}
-
-export interface ImageryInfo {
-  id: string;
-  name: string;
-  origin: string;
-  visible: boolean;
-  opacity: number;
-}
-
-export interface SetTimeArgs {
-  enabled?: boolean;
-  start?: string | number;
-  end?: string | number;
-  current?: string | number;
-  playing?: boolean;
-  duration?: number;
-  window?: number | null;
-  loop?: boolean;
-  timeZone?: string | null;
-  follow?: { layer: string; zoom?: number; pitch?: number; bearing?: number | 'track'; maxViewSpeed?: number } | null;
-  captions?: { time: string | number; text: string }[];
-}
-
-export interface SetCompareArgs {
-  enabled?: boolean;
-  left?: string | string[];
-  leftLabel?: string;
-  rightLabel?: string;
-  position?: number;
-}
-
-export interface StoryInfo {
-  title: string;
-  chapters: { id: string; title: string }[];
-}
+// Argument and result shapes are the canonical ones from ../commands (types
+// only, so nothing is added to the bundle).
+export type { FlyToArgs, JumpToArgs, LayerInfo, AddImageryArgs, ImageryInfo, SetTimeArgs, SetCompareArgs, StoryInfo };
+export type FitBoundsArgs = Omit<FitBoundsCommandArgs, 'bounds'>;
+export type AddLayerArgs = AddLayerCommandArgs & { data: GeoJSONInput };
 
 export type EmbedInstance = {
   iframe: HTMLIFrameElement;
@@ -177,7 +109,7 @@ export type EmbedInstance = {
   addImagery(spec: AddImageryArgs): Promise<void>;
   removeImagery(id: string): Promise<void>;
   listImagery(): Promise<ImageryInfo[]>;
-  setTerrain(enabled: boolean, opts?: { exaggeration?: number; hillshade?: boolean }): Promise<void>;
+  setTerrain(enabled: boolean, opts?: Omit<SetTerrainArgs, 'enabled'>): Promise<void>;
   setTime(opts: SetTimeArgs): Promise<void>;
   setCompare(opts: SetCompareArgs): Promise<void>;
   loadStory(url: string, chapter?: number | string): Promise<StoryInfo>;
@@ -189,20 +121,10 @@ export type EmbedInstance = {
 
 // ---------- Internal helpers ----------
 
-const ORIGIN = (() => {
-  const scripts = document.getElementsByTagName('script');
-  for (let i = scripts.length - 1; i >= 0; i--) {
-    const src = scripts[i].src;
-    if (src && src.includes('embed.js')) {
-      try {
-        return new URL(src).origin;
-      } catch {
-        break;
-      }
-    }
-  }
-  return 'https://geojson.app';
-})();
+const ORIGIN = pickOrigin(
+  (document.currentScript as HTMLScriptElement | null)?.src,
+  Array.from(document.getElementsByTagName('script'), (s) => s.src),
+);
 
 const DEFAULT_TIMEOUT_MS = 5000;
 
@@ -216,30 +138,6 @@ function uuid(): string {
     const v = c === 'x' ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
-}
-
-function buildEmbedUrl(options: EmbedOptions): string {
-  const params = new URLSearchParams();
-  params.set('embed', '1');
-
-  if (options.center) params.set('center', options.center.join(','));
-  if (options.zoom != null) params.set('zoom', String(options.zoom));
-  if (options.theme) params.set('theme', options.theme);
-  if (options.projection) params.set('projection', options.projection);
-  if (options.geojson) params.set('geojson', options.geojson);
-  if (options.interactive === false) params.set('interactive', 'false');
-
-  if (options.chrome) {
-    params.set('chrome', options.chrome);
-  } else if (options.controls) {
-    // Legacy back-compat: controls=true → chrome=full
-    params.set('controls', 'true');
-  }
-  if (options.attribution) params.set('attribution', options.attribution);
-  if (options.story) params.set('story', options.story);
-  if (options.chapter != null) params.set('chapter', String(options.chapter));
-
-  return `${ORIGIN}/?${params.toString()}`;
 }
 
 function resolveElement(el: string | HTMLElement): HTMLElement | null {
@@ -257,7 +155,7 @@ interface Pending {
 function createController(iframe: HTMLIFrameElement, expectedOrigin: string) {
   const pending = new Map<string, Pending>();
   const listeners = new Map<EmbedEventName, Set<(payload: unknown) => void>>();
-  const preReadyQueue: Array<() => void> = [];
+  const preReadyQueue: { run: () => void; reject: (err: Error) => void }[] = [];
   let isReady = false;
   let destroyed = false;
 
@@ -300,7 +198,7 @@ function createController(iframe: HTMLIFrameElement, expectedOrigin: string) {
         isReady = true;
         readyResolve();
         const queued = preReadyQueue.splice(0);
-        for (const run of queued) run();
+        for (const { run } of queued) run();
       }
       const set = listeners.get(name);
       if (set) {
@@ -357,9 +255,10 @@ function createController(iframe: HTMLIFrameElement, expectedOrigin: string) {
 
     if (isReady) return dispatch();
 
-    // Buffer commands issued before the map fires `load`.
+    // Buffer commands issued before the map fires `load`. Their timeout starts
+    // when they are sent: a lazy iframe may not load until it is scrolled to.
     return new Promise<T>((resolve, reject) => {
-      preReadyQueue.push(() => dispatch().then(resolve, reject));
+      preReadyQueue.push({ run: () => dispatch().then(resolve, reject), reject });
     });
   }
 
@@ -381,9 +280,9 @@ function createController(iframe: HTMLIFrameElement, expectedOrigin: string) {
     if (destroyed) return;
     destroyed = true;
     window.removeEventListener('message', onMessage);
-    for (const entry of pending.values()) {
-      clearTimeout(entry.timer);
-      entry.reject(makeEmbedError('destroyed', 'Embed instance has been destroyed'));
+    for (const entry of pending.values()) clearTimeout(entry.timer);
+    for (const { reject } of [...pending.values(), ...preReadyQueue.splice(0)]) {
+      reject(makeEmbedError('destroyed', 'Embed instance has been destroyed'));
     }
     pending.clear();
     listeners.clear();
@@ -407,10 +306,17 @@ function createEmbed(options: EmbedOptions): EmbedInstance {
     throw new Error(`[geojson.app] Element not found: ${String(options.element)}`);
   }
 
+  if (options.center && Math.abs(options.center[1]) > 90) {
+    console.warn(`[geojson.app] Ignored center [${options.center.join(', ')}]: the order is [lng, lat] and lat must be within ±90`);
+  }
+
   const iframe = document.createElement('iframe');
-  iframe.src = buildEmbedUrl(options);
-  iframe.style.width = options.width || '100%';
-  iframe.style.height = options.height || '100%';
+  iframe.src = buildEmbedUrl(options, ORIGIN, document.baseURI);
+  iframe.style.width = '100%';
+  iframe.style.height = '100%';
+  // Set separately: a value CSS rejects (a number, no unit) then leaves the default.
+  if (options.width) iframe.style.width = options.width;
+  if (options.height) iframe.style.height = options.height;
   iframe.style.border = 'none';
   iframe.style.display = 'block';
   iframe.setAttribute('allowfullscreen', '');
@@ -418,27 +324,17 @@ function createEmbed(options: EmbedOptions): EmbedInstance {
   iframe.setAttribute('loading', 'lazy');
   iframe.title = 'GeoJSON.app Map';
 
-  if (!container.style.minHeight && container.offsetHeight === 0) {
+  if (iframe.style.height.endsWith('%') && !container.style.minHeight && container.offsetHeight === 0) {
     container.style.minHeight = '400px';
   }
 
   container.appendChild(iframe);
-
-  let observer: ResizeObserver | null = null;
-  if (typeof ResizeObserver !== 'undefined') {
-    observer = new ResizeObserver(() => {
-      iframe.style.width = '100%';
-      iframe.style.height = '100%';
-    });
-    observer.observe(container);
-  }
 
   const controller = createController(iframe, ORIGIN);
 
   const instance: EmbedInstance = {
     iframe,
     destroy() {
-      observer?.disconnect();
       controller.destroy();
       iframe.remove();
     },
@@ -474,7 +370,8 @@ function createEmbed(options: EmbedOptions): EmbedInstance {
     setTime: (opts) => controller.call('setTime', opts).then(() => undefined),
     setCompare: (opts) => controller.call('setCompare', opts).then(() => undefined),
     // Stories fetch several layers — allow longer than the default timeout.
-    loadStory: (url, chapter) => controller.call<StoryInfo>('loadStory', { url, chapter }, 60_000),
+    loadStory: (url, chapter) =>
+      controller.call<StoryInfo>('loadStory', { url: resolveStoryOnHost(url, document.baseURI), chapter }, 60_000),
     setStoryChapter: (chapter) => controller.call('setStoryChapter', { chapter }).then(() => undefined),
 
     on: (event, cb) => controller.on(event, cb),
