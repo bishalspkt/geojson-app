@@ -5,6 +5,15 @@ import { getMarkerImageId } from './marker-icons';
 /** marker-symbol values Maki has no icon for, drawn as text. */
 const CHARACTER_SYMBOL = /^([a-z]|\d{1,2})$/i;
 
+/** An opacity property that isn't set (files made from tables have empty text). */
+const isUnset = (value: unknown) => value == null || value === '';
+
+/** Expression for a numeric property that may be missing, empty or a number written as text. */
+const numberOr = (property: string, fallback: number) => {
+  const value = ['get', property];
+  return ['case', ['==', ['to-string', value], ''], fallback, ['to-number', value, fallback]];
+};
+
 /**
  * Resolves MapLibre paint/layout properties for point features.
  * Uses data-driven expressions when any feature has simplestyle properties;
@@ -112,7 +121,7 @@ export function resolvePointPaint(features: Feature[]) {
 export function resolveLinePaint(features: Feature[]) {
   const hasStroke = features.some(f => f.properties?.['stroke']);
   const hasWidth = features.some(f => f.properties?.['stroke-width'] != null);
-  const hasOpacity = features.some(f => f.properties?.['stroke-opacity'] != null);
+  const hasOpacity = features.some(f => !isUnset(f.properties?.['stroke-opacity']));
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const colorExpr: any = hasStroke
@@ -128,7 +137,7 @@ export function resolveLinePaint(features: Feature[]) {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const opacityExpr: any = hasOpacity
-    ? ['coalesce', ['get', 'stroke-opacity'], DEFAULTS.line.opacity]
+    ? numberOr('stroke-opacity', DEFAULTS.line.opacity)
     : DEFAULTS.line.opacity;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -146,7 +155,8 @@ export function resolveLinePaint(features: Feature[]) {
     casingPaint: {
       'line-color': DEFAULTS.line.casingColor,
       'line-width': casingWidthExpr,
-      'line-opacity': DEFAULTS.line.casingOpacity,
+      // Fades with the line, or `stroke-opacity: 0` would leave its casing.
+      'line-opacity': hasOpacity ? ['*', DEFAULTS.line.casingOpacity, numberOr('stroke-opacity', 1)] : DEFAULTS.line.casingOpacity,
     },
     casingLayout: layout,
   };
@@ -157,10 +167,10 @@ export function resolveLinePaint(features: Feature[]) {
  */
 export function resolvePolygonPaint(features: Feature[]) {
   const hasFill = features.some(f => f.properties?.['fill']);
-  const hasFillOpacity = features.some(f => f.properties?.['fill-opacity'] != null);
+  const hasFillOpacity = features.some(f => !isUnset(f.properties?.['fill-opacity']));
   const hasStroke = features.some(f => f.properties?.['stroke']);
   const hasStrokeWidth = features.some(f => f.properties?.['stroke-width'] != null);
-  const hasStrokeOpacity = features.some(f => f.properties?.['stroke-opacity'] != null);
+  const hasStrokeOpacity = features.some(f => !isUnset(f.properties?.['stroke-opacity']));
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fillColorExpr: any = hasFill
@@ -171,8 +181,8 @@ export function resolvePolygonPaint(features: Feature[]) {
   const fillOpacityExpr: any = hasFillOpacity
     ? ['case',
         ['boolean', ['feature-state', 'hover'], false],
-        ['min', ['+', ['coalesce', ['get', 'fill-opacity'], DEFAULTS.polygon.fillOpacity], 0.15], 1],
-        ['coalesce', ['get', 'fill-opacity'], DEFAULTS.polygon.fillOpacity],
+        ['min', ['+', numberOr('fill-opacity', DEFAULTS.polygon.fillOpacity), 0.15], 1],
+        numberOr('fill-opacity', DEFAULTS.polygon.fillOpacity),
       ]
     : ['case',
         ['boolean', ['feature-state', 'hover'], false],
@@ -200,7 +210,7 @@ export function resolvePolygonPaint(features: Feature[]) {
       'line-opacity': ['case',
         ['boolean', ['feature-state', 'hover'], false], 1.0,
         hasStrokeOpacity
-          ? ['coalesce', ['get', 'stroke-opacity'], DEFAULTS.polygon.outlineOpacity]
+          ? numberOr('stroke-opacity', DEFAULTS.polygon.outlineOpacity)
           : DEFAULTS.polygon.outlineOpacity,
       ],
     },

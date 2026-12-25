@@ -14,8 +14,10 @@ const SPACE_DATETIME_RE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}.*)$/;
 /** Epoch-seconds values are accepted between these bounds (1973 → 5138). */
 const MIN_EPOCH_SECONDS = 1e8;
 const MAX_EPOCH_SECONDS = 1e11;
-/** As seconds this is the year 2286, so a field with a number this large is in milliseconds. */
+/** As seconds this is the year 2286: a field whose numbers are mostly larger is in milliseconds. */
 const SURELY_MS = 1e10;
+/** What databases write for "no time" (as milliseconds they would be the first moment of 1970). */
+const isNoTime = (value: unknown) => value === 0 || value === -1;
 
 /** `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. */
 const DATE_ONLY_RE = /^\d{4}(-\d{2}){0,2}$/;
@@ -110,8 +112,12 @@ export function trackParts(feature: Feature, field: string, epochMs?: boolean): 
 /** [start, end] of one feature under a temporal config, or null if it has no time. */
 export function featureInterval(feature: Feature, cfg: TemporalConfig): TimeExtent | null {
   const props = feature.properties;
-  let t0 = cfg.startField ? parseTime(getPropertyPath(props, cfg.startField), cfg.epochMs) : null;
-  let t1 = cfg.endField ? parseTime(getPropertyPath(props, cfg.endField), cfg.epochMs) : null;
+  const timeOf = (field: string | undefined) => {
+    const value = field && getPropertyPath(props, field);
+    return isNoTime(value) ? null : parseTime(value, cfg.epochMs);
+  };
+  let t0 = timeOf(cfg.startField);
+  let t1 = timeOf(cfg.endField);
   if (cfg.coordTimesField) {
     const parts = trackParts(feature, cfg.coordTimesField, cfg.epochMs);
     if (parts) {
@@ -182,11 +188,21 @@ const END_KEYS = ['end', 'endtime', 'end_time', 'until', 'stop'];
 const COORD_TIME_KEYS = ['coordTimes', 'coordinateProperties.times'];
 const DETECT_SAMPLE = 300;
 
-/** Whether a field's numbers are milliseconds. Every feature counts: one large value settles it. */
-function isEpochMsField(features: Feature[], path: string): boolean {
-  const settles = (v: unknown): boolean =>
-    Array.isArray(v) ? v.some(settles) : typeof v === 'number' && Number.isFinite(v) && Math.abs(v) >= SURELY_MS;
-  return features.some((f) => settles(getPropertyPath(f.properties, path)));
+/**
+ * Whether a field's numbers are milliseconds; null when it has none. Most of
+ * them decide: one odd value (an "open" end in the year 9999) doesn't.
+ */
+function isEpochMsField(features: Feature[], path: string): boolean | null {
+  let ms = 0;
+  let smaller = 0;
+  const count = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(count);
+    else if (typeof v !== 'number' || !Number.isFinite(v) || isYearNumber(v) || isNoTime(v)) return;
+    else if (Math.abs(v) >= SURELY_MS) ms++;
+    else smaller++;
+  };
+  for (const f of features) count(getPropertyPath(f.properties, path));
+  return ms + smaller > 0 ? ms > smaller : null;
 }
 
 function findKey(features: Feature[], sample: Feature[], candidates: string[]): string | undefined {
@@ -201,14 +217,14 @@ function findKey(features: Feature[], sample: Feature[], candidates: string[]): 
   for (const candidate of candidates) {
     const key = actual.get(candidate);
     if (!key) continue;
-    const epochMs = isEpochMsField(features, key);
+    const epochMs = isEpochMsField(features, key) === true;
     let present = 0;
     let parsed = 0;
     for (const f of sample) {
       const v = f.properties?.[key];
       if (v == null || v === '') continue;
       present++;
-      if (parseTime(v, epochMs) !== null) parsed++;
+      if (!isNoTime(v) && parseTime(v, epochMs) !== null) parsed++;
     }
     if (present >= sample.length * 0.5 && parsed >= present * 0.9) return key;
   }
@@ -229,7 +245,7 @@ export function detectTemporalConfig(features: Feature[]): TemporalConfig | unde
   const cfg: TemporalConfig = {};
   const lines = sample.filter((f) => f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString');
   for (const key of COORD_TIME_KEYS) {
-    const epochMs = isEpochMsField(features, key);
+    const epochMs = isEpochMsField(features, key) === true;
     if (lines.some((f) => trackParts(f, key, epochMs) !== null)) {
       cfg.coordTimesField = key;
       break;
@@ -242,7 +258,11 @@ export function detectTemporalConfig(features: Feature[]): TemporalConfig | unde
     if (end) cfg.endField = end;
   }
   if (!cfg.startField && !cfg.coordTimesField) return undefined;
-  if ([cfg.startField, cfg.endField, cfg.coordTimesField].some((f) => f && isEpochMsField(features, f))) cfg.epochMs = true;
+  // One flag for all fields. If they differ (start in seconds, end in milliseconds), each value is judged by its size.
+  const units = [cfg.startField, cfg.endField, cfg.coordTimesField]
+    .map((field) => (field ? isEpochMsField(features, field) : null))
+    .filter((unit) => unit !== null);
+  if (units.length > 0 && units.every(Boolean)) cfg.epochMs = true;
 
   const extent = layerTimeExtent({ features, temporal: cfg });
   if (!extent || extent[1] <= extent[0]) return undefined;

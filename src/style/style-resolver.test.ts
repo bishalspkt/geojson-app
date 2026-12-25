@@ -20,23 +20,61 @@ describe('stroke-width: 0', () => {
   });
 });
 
+/** What a paint expression comes to for a feature. Only the operators these expressions use. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function evaluate(expression: any, properties: Record<string, unknown>): any {
+  if (!Array.isArray(expression)) return expression;
+  const [op, ...args] = expression;
+  const value = (arg: unknown) => evaluate(arg, properties);
+  if (op === 'get') return properties[args[0]] ?? null;
+  if (op === 'feature-state') return null;
+  if (op === 'boolean') return value(args[0]) ?? args[1];
+  if (op === 'to-string') return value(args[0]) === null ? '' : String(value(args[0]));
+  if (op === 'to-number') return Number.isNaN(Number(value(args[0]))) ? args[1] : Number(value(args[0]));
+  if (op === '==') return value(args[0]) === value(args[1]);
+  if (op === '*') return value(args[0]) * value(args[1]);
+  if (op === '+') return value(args[0]) + value(args[1]);
+  if (op === 'min') return Math.min(...args.map(value));
+  if (op === 'case') {
+    for (let i = 0; i + 1 < args.length; i += 2) if (value(args[i])) return value(args[i + 1]);
+    return value(args[args.length - 1]);
+  }
+  throw new Error(`evaluate: ${op}`);
+}
+
 describe('zero and partial opacity', () => {
   it('fill-opacity: 0 leaves only the outline', () => {
     const { fillPaint } = resolvePolygonPaint([feature({ 'fill-opacity': 0 })]);
-    expect(fillPaint['fill-opacity'].slice(-1)[0]).toEqual(['coalesce', ['get', 'fill-opacity'], 0.2]);
+    expect(evaluate(fillPaint['fill-opacity'], { 'fill-opacity': 0 })).toBe(0);
+    expect(evaluate(fillPaint['fill-opacity'], {})).toBe(0.2);
   });
 
   it('stroke-opacity: 0 hides lines', () => {
-    const { mainPaint } = resolveLinePaint([feature({ 'stroke-opacity': 0 })]);
-    expect(mainPaint['line-opacity']).toEqual(['coalesce', ['get', 'stroke-opacity'], 0.7]);
+    const { mainPaint, casingPaint } = resolveLinePaint([feature({ 'stroke-opacity': 0 })]);
+    expect(evaluate(mainPaint['line-opacity'], { 'stroke-opacity': 0 })).toBe(0);
+    expect(evaluate(casingPaint['line-opacity'], { 'stroke-opacity': 0 })).toBe(0);
+    // Lines beside it that don't say are drawn as always.
+    expect(evaluate(mainPaint['line-opacity'], {})).toBe(0.7);
+    expect(evaluate(casingPaint['line-opacity'], {})).toBe(resolveLinePaint([feature({})]).casingPaint['line-opacity']);
   });
 
   it('stroke-opacity applies to polygon outlines, which still light up under the pointer', () => {
     const hover = ['boolean', ['feature-state', 'hover'], false];
-    expect(resolvePolygonPaint([feature({ 'stroke-opacity': 0.3 })]).outlinePaint['line-opacity']).toEqual([
-      'case', hover, 1, ['coalesce', ['get', 'stroke-opacity'], 0.7],
-    ]);
+    const { outlinePaint } = resolvePolygonPaint([feature({ 'stroke-opacity': 0.3 })]);
+    expect(outlinePaint['line-opacity'].slice(0, 3)).toEqual(['case', hover, 1]);
+    expect(evaluate(outlinePaint['line-opacity'], { 'stroke-opacity': 0.3 })).toBe(0.3);
     expect(resolvePolygonPaint([feature({})]).outlinePaint['line-opacity']).toEqual(['case', hover, 1, 0.7]);
+  });
+
+  it('empty text is no opacity, and a number written as text is one', () => {
+    const empty = { 'fill-opacity': '', 'stroke-opacity': '' };
+    expect(resolvePolygonPaint([feature(empty)])).toEqual(resolvePolygonPaint([feature({})]));
+    expect(resolveLinePaint([feature(empty)])).toEqual(resolveLinePaint([feature({})]));
+    const { fillPaint, outlinePaint } = resolvePolygonPaint([feature({ 'fill-opacity': '0.5', 'stroke-opacity': '0.4' }), feature(empty)]);
+    expect(evaluate(fillPaint['fill-opacity'], { 'fill-opacity': '0.5' })).toBe(0.5);
+    expect(evaluate(fillPaint['fill-opacity'], empty)).toBe(0.2);
+    expect(evaluate(outlinePaint['line-opacity'], { 'stroke-opacity': '0.4' })).toBe(0.4);
+    expect(evaluate(outlinePaint['line-opacity'], { 'stroke-opacity': 'dashed' })).toBe(0.7);
   });
 });
 
