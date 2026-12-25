@@ -1,5 +1,5 @@
-import { test as plainTest } from '@playwright/test';
-import { expect, rightClickMapCentre, test } from './fixtures';
+import { test as plainTest, type Page } from '@playwright/test';
+import { expect, rightClickMapCentre, SQUARE, test } from './fixtures';
 
 const file = (name: string, data: unknown) => ({
   name,
@@ -75,4 +75,58 @@ plainTest('an error nothing else catches shows a message, not a blank page', asy
   );
   await expect(page.getByRole('alert')).toContainText('geojson.app stopped working');
   await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+});
+
+test.describe('while basemap tiles are slow', () => {
+  const TILES = 'https://tiles.geojson.app/stub/**';
+
+  test('imported data shows without them', async ({ page }) => {
+    await page.route(TILES, () => {}); // never answered
+    await page.goto('/');
+    await expect(page.getByRole('region', { name: 'Import' })).toBeVisible();
+    await page.locator('input[type=file]').setInputFiles(file('square.geojson', SQUARE));
+    await rightClickMapCentre(page, 'Zoom to Feature');
+  });
+
+  const HOST_URL = 'https://host.example/';
+  /** Opens a host page with an embed; `events` lists what happened, in order. */
+  const openEmbed = async (page: Page, baseURL: string | undefined) => {
+    await page.route(HOST_URL, (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><title>host</title><link rel="icon" href="data:,"><div id="map" style="width:900px;height:600px"></div><script src="${baseURL}/embed.js"></script>
+          <script>window.map = GeoJSONApp('create', { element: '#map' }); window.events = []; map.ready().then(() => events.push('ready'));</script>`,
+      }),
+    );
+    await page.goto(HOST_URL);
+  };
+  const events = (page: Page) => page.evaluate(() => (window as unknown as { events: string[] }).events);
+
+  test('an embed still becomes ready and takes commands', async ({ page, baseURL }) => {
+    await page.route(TILES, () => {});
+    await openEmbed(page, baseURL);
+    await expect.poll(() => events(page)).toEqual(['ready']);
+    const layers = await page.evaluate(async (square) => {
+      const { map } = window as unknown as { map: Record<string, (arg?: unknown) => Promise<unknown>> };
+      await map.addLayer({ id: 'mine', data: square });
+      return map.listLayers();
+    }, SQUARE);
+    expect(layers).toMatchObject([{ id: 'mine', featureCount: 1 }]);
+  });
+
+  test('an embed reports load after the tiles when they are only a little late', async ({ page, baseURL }) => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const requested = page.waitForRequest(TILES);
+    await page.route(TILES, async (route) => {
+      await answered;
+      await route.fallback();
+    });
+    await openEmbed(page, baseURL);
+    await requested;
+    await page.waitForTimeout(500);
+    await page.evaluate(() => (window as unknown as { events: string[] }).events.push('tiles'));
+    answer();
+    await expect.poll(() => events(page)).toEqual(['tiles', 'ready']);
+  });
 });

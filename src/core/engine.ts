@@ -1,4 +1,5 @@
 import type * as maplibregl from 'maplibre-gl';
+import type { MapTheme } from '@/types';
 import { isDarkTheme } from './basemap/theme';
 import { useSettingsStore } from '@/state/settings-store';
 import { buildBasemapStyle } from './basemap/style';
@@ -17,6 +18,8 @@ export { currentRenderTime, derivedTimeExtent } from './time/render-time';
 
 export interface MapEngineOptions extends Omit<PointerBindingOptions, 'isEmbed'> {
   embedEnabled: boolean;
+  /** The theme of the style the map was built with. */
+  theme: MapTheme;
 }
 
 export { isDarkTheme };
@@ -52,21 +55,22 @@ export function startMapEngine(map: maplibregl.Map, opts: MapEngineOptions): () 
 
   // A basemap swap drops every custom source and layer; rebuild them.
   let pendingRestyle: (() => void) | null = null;
-  const unsubscribeTheme = useSettingsStore.subscribe(
-    (s) => s.theme,
-    (theme) => {
-      if (pendingRestyle) map.off('style.load', pendingRestyle);
-      const restyle = () => {
-        pendingRestyle = null;
-        map.setProjection({ type: useSettingsStore.getState().projection });
-        for (const b of bindings) b.restyle?.();
-      };
-      pendingRestyle = restyle;
-      // Register BEFORE setStyle — for inline styles 'style.load' can fire within the call.
-      map.once('style.load', restyle);
-      map.setStyle(buildBasemapStyle(theme));
-    },
-  );
+  const applyTheme = (theme: MapTheme) => {
+    if (pendingRestyle) map.off('style.load', pendingRestyle);
+    const restyle = () => {
+      pendingRestyle = null;
+      map.setProjection({ type: useSettingsStore.getState().projection });
+      for (const b of bindings) b.restyle?.();
+    };
+    pendingRestyle = restyle;
+    // Register BEFORE setStyle — for inline styles 'style.load' can fire within the call.
+    map.once('style.load', restyle);
+    map.setStyle(buildBasemapStyle(theme));
+  };
+  const unsubscribeTheme = useSettingsStore.subscribe((s) => s.theme, applyTheme);
+  // Changed while the map was loading (e.g. by an opening story).
+  const { theme } = useSettingsStore.getState();
+  if (theme !== opts.theme) applyTheme(theme);
   const unsubscribeProjection = useSettingsStore.subscribe(
     (s) => s.projection,
     (projection) => map.setProjection({ type: projection }),

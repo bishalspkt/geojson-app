@@ -252,7 +252,7 @@ map.destroy();
 
 #### `ready(): Promise<void>`
 
-Resolves once the iframe's MapLibre map fires `load`. Commands called before `ready()` are buffered and dispatched in order after `load`. Rejects with `{ code: "destroyed" }` if you destroy before `load`.
+Resolves once the iframe's `load` event fires (see [Events](#events)). Commands called before `ready()` are buffered and dispatched in order after `load`. Rejects with `{ code: "destroyed" }` if you destroy before `load`.
 
 ```ts
 await map.ready();
@@ -554,7 +554,7 @@ Removes a previously-registered listener for the exact `cb` reference.
 
 | Event | Payload | When it fires |
 |---|---|---|
-| `load` | _(none)_ | Once, when the iframe's MapLibre map emits `load`. |
+| `load` | _(none)_ | Once, when the iframe's MapLibre map emits `load` (its first view has drawn). If basemap tiles are slow, no later than 3 seconds after the map can take commands. |
 | `move` | `{ center, zoom, bearing, pitch }` | While the camera is animating or being dragged. Throttled to ~60 fps via `requestAnimationFrame`. |
 | `moveend` | `{ center, zoom, bearing, pitch, bounds }` | Once the camera settles. `bounds` is `[[lng, lat], [lng, lat]]`. |
 | `click` | `{ lngLat, features }` | On a map click. `features` lists overlay features (uploaded GeoJSON + `addLayer` layers, **basemap features excluded**). Each is a standard GeoJSON `Feature` with `geometry` and `properties` — your properties as loaded; the app's internal `_`-prefixed bookkeeping keys are never included. |
