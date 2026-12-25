@@ -1,0 +1,133 @@
+import { closeMenu, expect, REMOTE_DATA_URL, rightClickMapCentre, SQUARE, test } from './fixtures';
+
+const layersButton = /^Layers/;
+
+test('boots to a drawn map with the toolbar', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle(/geojson\.app/);
+  await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+  const tools = page.getByRole('navigation', { name: 'Map tools' });
+  for (const name of ['Import', 'Layers', 'Measure']) await expect(tools.getByRole('button', { name })).toBeVisible();
+  // The engine is running once the map answers a right-click.
+  await rightClickMapCentre(page, 'Add Marker');
+});
+
+test('imports a file, selects it on the map, shows and deletes the feature', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Import' })).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'square.geojson',
+    mimeType: 'application/geo+json',
+    buffer: Buffer.from(JSON.stringify(SQUARE)),
+  });
+
+  const menu = await rightClickMapCentre(page, 'View Properties');
+  await expect(menu).toContainText('Test Square');
+  await menu.getByRole('menuitem', { name: 'View Properties' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('pinned');
+  // `_`-prefixed properties are internal and never shown.
+  await expect(dialog).not.toContainText('_secret');
+  await expect(dialog).not.toContainText('_fid');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  const deleteMenu = await rightClickMapCentre(page, 'Delete Feature');
+  await deleteMenu.getByRole('menuitem', { name: 'Delete Feature' }).click();
+  await rightClickMapCentre(page, 'Add Marker');
+  await expect(page.getByRole('menuitem', { name: 'Delete Feature' })).toHaveCount(0);
+});
+
+test('rejects a file that is not GeoJSON with a message', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Import' })).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'broken.geojson',
+    mimeType: 'application/geo+json',
+    buffer: Buffer.from('{ not json'),
+  });
+  await expect(page.getByRole('alert')).toContainText('broken.geojson');
+});
+
+test('a shared ?geojson= link loads, and survives theme and projection changes', async ({ page }) => {
+  await page.goto(`/?geojson=${encodeURIComponent(REMOTE_DATA_URL)}`);
+  await rightClickMapCentre(page, 'Zoom to Feature');
+  await closeMenu(page);
+
+  await page.getByRole('button', { name: 'Map settings' }).click();
+  await page.getByRole('button', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByText('Globe').click();
+  await page.getByRole('button', { name: '3D' }).click();
+  await page.keyboard.press('Escape');
+  // The style was replaced; the data must have been put back on it.
+  await rightClickMapCentre(page, 'Zoom to Feature');
+});
+
+test('lists, hides and shows a layer from the Layers panel', async ({ page }) => {
+  await page.goto(`/?geojson=${encodeURIComponent(REMOTE_DATA_URL)}`);
+  await rightClickMapCentre(page, 'Zoom to Feature');
+  await closeMenu(page);
+
+  await page.getByRole('button', { name: layersButton }).click();
+  const panel = page.getByRole('region', { name: 'Layers' });
+  const row = page.getByRole('button', { name: /Test Square/ });
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+
+  await panel.getByRole('button', { name: 'Hide feature' }).click();
+  await rightClickMapCentre(page, 'Add Marker');
+  await expect(page.getByRole('menuitem', { name: 'Zoom to Feature' })).toHaveCount(0);
+  await closeMenu(page);
+  await panel.getByRole('button', { name: 'Show feature' }).click();
+  await rightClickMapCentre(page, 'Zoom to Feature');
+});
+
+test('measures a distance and undoes the last point', async ({ page }) => {
+  await page.goto('/');
+  await rightClickMapCentre(page, 'Measure Distance');
+  await page.getByRole('menuitem', { name: 'Measure Distance' }).click();
+  await expect(page.getByText('Tap another point')).toBeVisible();
+  await page.mouse.click(800, 300);
+  await expect(page.getByText('Total distance')).toBeVisible();
+  await expect(page.getByText(/^\+[\d.]+ km$/)).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await expect(page.getByText('Tap another point')).toBeVisible();
+});
+
+test('search pins a place', async ({ page }) => {
+  await page.goto('/');
+  await rightClickMapCentre(page, 'Add Marker');
+  await closeMenu(page);
+  await page.getByRole('textbox', { name: 'Search places' }).fill('Kathmandu');
+  await page.getByRole('option', { name: /Kathmandu/ }).click();
+  // Selecting the pin opens the Layers panel with its row pressed.
+  await expect(page.getByRole('region', { name: 'Layers' }).getByRole('button', { name: /Kathmandu/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('opens a story at a chapter and steps through it', async ({ page }) => {
+  await page.goto('/?story=bhotekoshi-2026');
+  const chapters = page.getByRole('list', { name: 'Chapters' });
+  await expect(page.getByText('The Bhote Koshi–Trishuli disaster', { exact: false }).first()).toBeVisible();
+  const before = new URL(page.url()).searchParams.get('chapter');
+  await page.keyboard.press('ArrowRight');
+  await expect(async () => {
+    expect(new URL(page.url()).searchParams.get('chapter')).not.toBe(before);
+  }).toPass();
+  await expect(chapters.or(page.getByRole('heading')).first()).toBeVisible();
+});
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test('panels open as sheets above a tab bar that fits', async ({ page }) => {
+    await page.goto('/');
+    const tools = page.getByRole('navigation', { name: 'Map tools' });
+    await tools.getByRole('button', { name: 'Import' }).tap();
+    await expect(page.getByText('Try a demo')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Collapse|Expand/ }).first()).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
