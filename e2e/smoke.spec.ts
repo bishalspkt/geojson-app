@@ -140,6 +140,7 @@ test.describe('phone', () => {
 });
 
 test('points are drawn on a globe with 3D terrain', async ({ page }) => {
+  test.setTimeout(150_000); // CI draws terrain without a graphics card
   // MapLibre 6.23.0 drew no points or labels here at mid zooms, and logged nothing.
   // It takes ground above sea level: (135,208,0) is a 2000 m plateau.
   await page.route('https://s3.amazonaws.com/**', (route) =>
@@ -180,7 +181,7 @@ test('points are drawn on a globe with 3D terrain', async ({ page }) => {
   };
   // The points show at once and, when broken, disappear as the terrain arrives:
   // wait until something was drawn and the picture has settled, then look.
-  await expect.poll(magentaPixels, { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(magentaPixels, { timeout: 60_000 }).toBeGreaterThan(0);
   let last = -1;
   await expect
     .poll(async () => {
@@ -189,7 +190,7 @@ test('points are drawn on a globe with 3D terrain', async ({ page }) => {
       const settled = Math.abs(now - last) < 50;
       last = now;
       return settled;
-    }, { timeout: 20_000 })
+    }, { timeout: 60_000 })
     .toBe(true);
   expect(last, 'marker-coloured pixels once settled').toBeGreaterThan(200);
 });
