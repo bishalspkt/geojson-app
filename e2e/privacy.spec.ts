@@ -28,9 +28,10 @@ const VITALS_TIMEOUT = 40_000;
 
 let dist: string;
 
+// Two workers may each build one at the same time, which Vite refuses without --bypass-lock.
 test.beforeAll(() => {
   dist = mkdtempSync(path.join(tmpdir(), 'geojson-privacy-'));
-  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', dist, '--emptyOutDir'], {
+  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', dist, '--emptyOutDir', '--bypass-lock'], {
     env: {
       ...process.env,
       NODE_ENV: 'production',
