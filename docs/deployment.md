@@ -22,7 +22,7 @@ photon.komoot.io       Komoot             ← place search API (third-party)
 
 ### Rolling back
 
-1. Put the previous deployment back: Vercel dashboard → Production Deployment → **Instant Rollback**, or `vercel rollback <deployment-url>` (`vercel ls --prod` lists them). It takes seconds and needs no build. The Hobby plan can only go back to the deployment just before the current one.
+1. Put the previous deployment back: Vercel dashboard → Production Deployment → **Instant Rollback**, or `vercel rollback <deployment-url>` (`vercel ls --environment production` lists them). It takes seconds and needs no build. The Hobby plan can only go back to the deployment just before the current one.
 2. Fix or `git revert` on `main`.
 3. **Promote the new deployment**: `vercel promote <deployment-url>`, or the dashboard's *Manage* button. After a rollback, pushes to `main` no longer go live until you do this once.
 
