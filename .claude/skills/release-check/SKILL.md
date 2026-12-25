@@ -1,11 +1,11 @@
 ---
 name: release-check
-description: Run geojson.app's full pre-merge/pre-deploy verification — build, lint, and the manual browser checklist. Use before committing significant changes, opening a PR, or deploying.
+description: Run geojson.app's full pre-merge/pre-deploy verification — lint, tests, build, browser tests and the manual browser checklist. Use before committing significant changes, opening a PR, or deploying.
 ---
 
 # Release check
 
-This pipeline mirrors CI (`.github/workflows/ci.yml`) plus the browser checklist CI can't run. Run all of it; report results honestly.
+This mirrors CI (`ci.yml` and `smoke.yml` in `.github/workflows`) plus the checks only a person or a screenshot can do. Run all of it; report results honestly.
 
 ## 1. Static gates (all must pass)
 
@@ -14,6 +14,7 @@ npm run lint      # zero-warnings policy — a single warning fails
 npm test          # Vitest — stores, executor, ingestion, params
 npm run build     # tsc + app build + embed SDK build
 npm run size      # initial-load budget (everything before the map draws)
+npm run test:e2e  # browser tests on the production build (about a minute)
 ```
 
 Also eyeball the reported `dist/embed.js` size: ~5 kB raw / ~2 kB gzip. CI enforces a 6 KB gzip ceiling; a jump means a dependency crept into the SDK — investigate.
@@ -24,7 +25,7 @@ Use the preview tools — don't ask the user to check manually. The preview pane
 
 Core flows:
 1. App loads with basemap; no console errors (PostHog key warnings are fine in local dev).
-2. Import panel → load "Volcanoes" sample → features render, camera fits, layers panel opens.
+2. Import panel → load the "Earthquakes" demo → features render, camera fits, layers panel opens.
 3. Click a map feature → orange highlight + selected row in Layers panel; click again → deselect.
 4. Feature eye toggle hides it; category eye hides the group; layer eye (multi-layer) hides the layer.
 5. Right-click feature → Zoom to Feature, View Properties (dialog), Copy as GeoJSON, Delete.

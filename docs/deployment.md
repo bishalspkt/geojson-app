@@ -1,23 +1,32 @@
 # Deployment & Operations
 
-Everything geojson.app serves is either a static file or an R2 object behind a Cloudflare Worker. There is no application backend, no database, and no per-request compute beyond tile serving — that cost profile is a design constraint (see [architecture.md](architecture.md)).
+Everything geojson.app serves is either a static file on Vercel or an R2 object behind a Cloudflare Worker. DNS is on Cloudflare too. There is no application backend, no database, and no per-request compute beyond tile serving — that cost profile is a design constraint (see [architecture.md](architecture.md)).
 
 ```
-geojson.app            Cloudflare Pages   ← dist/ (app + embed.js), built from main
+geojson.app            Vercel             ← dist/ (app + embed.js), built from main
 tiles.geojson.app      Cloudflare Worker  ← PMTiles archive in R2 (bucket: pmtiles)
+assets.geojson.app     Cloudflare         ← data files used by posts on bishal.io; not used by the app
 protomaps.github.io    Protomaps CDN      ← basemap fonts (glyphs) + sprites
 photon.komoot.io       Komoot             ← place search API (third-party)
 ```
 
-## The app (Cloudflare Pages)
+## The app (Vercel)
 
-- `main` is production. Pushing to `main` triggers a Pages build; the CI workflow (`.github/workflows/ci.yml`) runs the same `lint → test → build` gates on every push/PR, so a red CI means don't expect the deploy to be healthy.
-- Build command `npm run build` produces `dist/` containing the SPA, `dist/embed.js` (the SDK served at `https://geojson.app/embed.js`), and `dist/vendor/maplibre-gl@<version>/` (MapLibre served unbundled, so it stays cached across deploys). Node version: `.nvmrc` (26). Vercel ignores that file and builds on the newest version `engines` allows, so keep the two in step.
-- Build-time environment variables (Pages project settings):
+- `main` is production. Vercel builds every push to `main` and puts it live **without waiting for CI**, and builds a preview for every pull request (behind a Vercel sign-in). Merge only when CI is green.
+- Build command `npm run build` produces `dist/` containing the SPA, `dist/embed.js` (the SDK served at `https://geojson.app/embed.js`), and `dist/vendor/maplibre-gl@<version>/` (MapLibre served unbundled, so its files only change with its version). Node version: `.nvmrc` (26). Vercel ignores that file and builds on the newest version `engines` allows, so keep the two in step.
+- Build-time environment variables (Vercel project settings → Environment Variables):
   - `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` — PostHog project token. Omit it and PostHog never loads.
   - `VITE_PUBLIC_POSTHOG_HOST` — PostHog API host.
   - `VITE_PUBLIC_GA_ID` — optional Google Analytics id. Without it Google Analytics loads only when the hostname is exactly `geojson.app`, with the site's own property, so forks, preview deployments and local builds don't report to it. Never inside embeds.
-- No secrets ship to the client beyond these public tokens. Never add a variable with a private key to the Pages build.
+- No secrets ship to the client beyond these public tokens. Never add a private key to the build: everything named `VITE_*` ends up in public files.
+
+### Rolling back
+
+1. Put the previous deployment back: Vercel dashboard → Production Deployment → **Instant Rollback**, or `vercel rollback`. It takes seconds and needs no build. The Hobby plan can only go back to the deployment just before the current one.
+2. Fix or `git revert` on `main`.
+3. **Promote the new deployment**: `vercel promote <deployment-url>`, or the dashboard's *Manage* button. After a rollback, pushes to `main` no longer go live until you do this once.
+
+`embed.js` rolls back with the app. Nothing is cached beyond a revalidation, so other people's pages get the old version on their next load. Tiles are separate: see [below](#updating-the-tile-archive).
 
 ### What analytics receives
 
@@ -29,10 +38,20 @@ Everything is set in [`src/lib/analytics.ts`](../src/lib/analytics.ts), not in t
 
 ## Tiles (Worker + R2)
 
-Config lives in [`secrets/wrangler.toml`](../secrets/wrangler.toml): worker `osm-pmtiles` on the custom domain `tiles.geojson.app`, reading a PMTiles archive from the R2 bucket `pmtiles`. The worker script is the stock [protomaps/PMTiles serverless worker](https://github.com/protomaps/PMTiles).
+The worker `osm-pmtiles` serves a PMTiles archive from the R2 bucket `pmtiles` on `tiles.geojson.app`. It is the stock [Protomaps worker](https://github.com/protomaps/PMTiles/tree/main/serverless/cloudflare); only its configuration is in this repository, in [`secrets/wrangler.toml`](../secrets/wrangler.toml) (no secrets, despite the folder's name).
 
-- Deploy: `cd secrets && wrangler deploy` (requires Cloudflare auth for the account in the toml). **Worker changes never auto-deploy from git.**
-- `ALLOWED_ORIGINS = "*"` — intended so tiles are fetchable from any origin. **As of 2026-09-25 the deployed worker still answers CORS only for `https://geojson.app` and `http://localhost:5173`** (the config change was never deployed): embeds are unaffected (the iframe is on geojson.app), but previews on other ports and direct third-party use fail. Run `cd secrets && wrangler deploy` to apply it.
+- Deploy by hand (nothing deploys it from git). There are no tagged versions of the worker, so note the commit you used:
+
+  ```bash
+  git clone https://github.com/protomaps/PMTiles && cd PMTiles/serverless/cloudflare
+  npm install
+  cp <this repo>/secrets/wrangler.toml .
+  npx wrangler login && npm run deploy
+  curl -sI -H 'Origin: https://example.com' https://tiles.geojson.app/20260308.json   # expect access-control-allow-origin
+  ```
+
+  To undo: `npx wrangler rollback`.
+- **The live worker is older than the configuration**: it only accepts requests from `https://geojson.app` and `http://localhost:5173`, although `ALLOWED_ORIGINS` is `"*"`. Embeds are fine (the iframe is on geojson.app). Preview deployments and local servers on other ports show no basemap until it is deployed as above.
 - The app points at the archive through a **dated TileJSON URL**: `DEFAULT_TILES_URL` in [`src/core/basemap/style.ts`](../src/core/basemap/style.ts) (e.g. `https://tiles.geojson.app/20260308.json`).
 
 ### Updating the tile archive
@@ -42,7 +61,7 @@ Fresh OSM extracts land as a new dated archive so rollback is a one-line revert 
 1. Build or download a new planet/region PMTiles archive (see [protomaps builds](https://maps.protomaps.com/builds/)).
 2. Upload to R2 as `<YYYYMMDD>.pmtiles` (`wrangler r2 object put pmtiles/<YYYYMMDD>.pmtiles --file …` — large files: use the S3 API or dashboard).
 3. Update `DEFAULT_TILES_URL` to the new dated `.json` endpoint.
-4. `npm run build && npm test`, verify the basemap renders locally (`npm run dev`), then commit + push (Pages deploy picks it up).
+4. `npm run build && npm test`, verify the basemap renders locally (`npm run dev`), then merge to `main`; Vercel deploys it.
 5. Keep the previous archive in R2 until the new one has soaked; rollback = revert the one-line URL change.
 
 ## Third-party dependencies at runtime
@@ -56,19 +75,24 @@ Fresh OSM extracts land as a new dated archive so rollback is a one-line revert 
 | NASA GIBS | "Add imagery" presets | Preset imagery missing |
 | PostHog, Google Analytics | analytics, loaded at idle | Nothing user-visible |
 
-All are fetched client-side; none are on the critical path for viewing already-loaded data. If any becomes unreliable, self-hosting on Pages/R2 is the escape hatch (fonts/sprites are static files).
+All are fetched client-side; none are on the critical path for viewing already-loaded data. If any becomes unreliable, self-hosting on Vercel or R2 is the escape hatch (fonts/sprites are static files).
 
 ## Domains & headers
 
-- `geojson.app` (Pages) and `tiles.geojson.app` (Worker custom domain) are managed in the Cloudflare dashboard for the account in `wrangler.toml`.
+- DNS for `geojson.app` is in the Cloudflare account named in `wrangler.toml`. `geojson.app` points to Vercel; `tiles.geojson.app` is the worker's custom domain.
 - Response headers live in [`vercel.json`](../vercel.json):
-  - a **Content-Security-Policy**: scripts only from our origin, Google Tag Manager and `*.posthog.com` (+ `wasm-unsafe-eval` for the COG decoder); data, tiles, imagery and media from any `https:` origin (users and stories point the app at arbitrary sources) and from `http://localhost` (people developing an embed); `blob:` workers; no plugins, frames or inline scripts. If you add a script host (a new analytics vendor, a CDN), add it here or it will be blocked.
+  - a **Content-Security-Policy**: scripts only from our origin, Google Tag Manager and `*.posthog.com` (+ `wasm-unsafe-eval` for the COG decoder); data, tiles, imagery and media from any `https:` origin (users and stories point the app at arbitrary sources) and from `http://localhost` (people developing an embed); workers from our origin, `blob:` and `data:` (MapLibre uses the last in sandboxed frames); no plugins, frames or inline scripts. If you add a script host (a new analytics vendor, a CDN), add it here or it will be blocked.
   - `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (geolocation for "Show my location" only).
   - no cache rules, on purpose. Vercel's default (revalidate on every use) lets a fix or a rollback reach visitors and host pages at once. A long cache for `/assets/*` would also apply to its 404s: a tab left open across a deploy asks for a file that is gone, and after a rollback that browser would keep the cached "not found" for as long.
 - The app must stay frameable by any site, or embeds break. Never set `X-Frame-Options`. The policy has no `frame-ancestors` on purpose: even `*` refuses pages opened from a file and sandboxed frames.
 - `npm run preview` sends the same headers, so the browser tests run under the policy.
 - When a production deployment goes live, `.github/workflows/deployed.yml` runs `node scripts/check-deployment.mjs`, which compares the live site with `vercel.json` and checks `embed.js` and the tiles. Run it by hand any time.
 
-## Release checklist
+## Releases
 
-CI green (lint, tests, build, load budget, embed-size guard) → push to `main` → Pages deploys → spot-check per the `release-check` skill (import sample, click/select, measure, theme swap, phone width, one embed URL, one story chapter link) and check the browser console for CSP violations.
+Merging to `main` is the deployment. A version marks a state worth naming:
+
+1. CI is green (lint, tests, build, load budget, embed-size guard, browser tests), and the [`release-check`](../.claude/skills/release-check/SKILL.md) list is done for changes to the UI, the map or embeds.
+2. In [CHANGELOG.md](../CHANGELOG.md), give the top section its version and date, and set the same version in `package.json`. Additions to the embed API are a minor version; breaking changes don't happen within protocol v1.
+3. Merge, check that the *Deployed site* workflow passes, then tag the commit: `git tag v2.2.0 && git push origin v2.2.0`.
+4. `gh release create v2.2.0 --notes "…"` with that section of the changelog.

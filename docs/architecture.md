@@ -4,7 +4,7 @@ This document describes the architecture of geojson.app after the 2026 layers-fi
 
 ## Product philosophy
 
-geojson.app is an open, embeddable, scriptable map for working with geo-adjacent data. The economics are deliberate: the only real serving cost is vector tiles, hosted as PMTiles on Cloudflare (tiles.geojson.app), which makes the marginal cost of a map view close to zero. Everything else is a static Vite build on Cloudflare Pages. That cost structure is what lets the project stay free and open — protect it. New features should not introduce per-request server costs without a very good reason.
+geojson.app is an open, embeddable, scriptable map for working with geo-adjacent data. The economics are deliberate: the only real serving cost is vector tiles, hosted as PMTiles on Cloudflare (tiles.geojson.app), which makes the marginal cost of a map view close to zero. Everything else is a static Vite build on Vercel. That cost structure is what lets the project stay free and open — protect it. New features should not introduce per-request server costs without a very good reason.
 
 The long-term goal is a platform others build on — the way people build on Mapbox — via three doors:
 
@@ -52,7 +52,7 @@ src/
     bindings/     One store→map binding per concern (data layers, imagery, terrain, chase camera, camera, pointer)
     basemap/      Style builder, themes, starfield background, terrain/hillshade/sky, style-image resolver
     layers/       Layer renderer (+ time filters, pulses, tracks) + id namespace + interaction wiring
-    imagery/      Imagery (raster) renderer: XYZ/{time} tiles and georeferenced images
+    imagery/      Imagery (raster) renderer: XYZ/{time} tiles, georeferenced images, cloud-optimised GeoTIFFs
     time/         Pure time helpers, playback loop, chase camera
     compare/      Secondary "before" map for swipe comparisons
     overlays/     System overlays: highlight, measure, locate dot
@@ -81,12 +81,14 @@ The old app held exactly one `FeatureCollection`. The new model treats **layers 
 interface DataLayer {
   id: LayerId;                 // "L1", "L2", … unique per session
   name: string;                // user-visible ("volcanoes.geojson", "Search results")
-  origin: LayerOrigin;         // 'upload' | 'url' | 'paste' | 'sample' | 'search' | 'sdk' | 'draw'
+  origin: LayerOrigin;         // where it came from: 'upload' | 'url' | 'search' | 'sdk' | 'story' | …
   features: IdentifiedFeature[];
   visible: boolean;
-  locked?: boolean;            // system layers (e.g. search results) can’t be edited
+  // … paint, temporal, display, legend, attribution
 }
 ```
+
+The full type is in [`src/types/geojson.ts`](../src/types/geojson.ts).
 
 - Every feature gets a globally unique, stable `FeatureId` (`"L1/3"`) at ingest, stored both on the feature object and in `properties._fid` so MapLibre’s `promoteId` can use it for feature-state (hover/highlight) and filters (visibility). The legacy `Type-index` addressing from v1 is gone. An `id` the data came with is kept in `properties._sourceId` and handed back by `lib/external-feature.ts`.
 - `useLayersStore` (zustand) holds `layers`, `selection` (`{layerId, featureId}`), `hiddenFeatureIds`, and all mutations. `useSettingsStore` holds theme/projection. `useUiStore` holds panel state and map focus requests. `useToolsStore` holds the active tool + tool state (measure points).
@@ -112,20 +114,20 @@ Lazy bindings use `core/lazy.ts` (`lazy(create, destroy)`), so a session that ne
 `core/layers/renderer.ts` reconciles store state onto the MapLibre map. For each `DataLayer` it creates namespaced sources/layers, split by geometry bucket:
 
 ```
-gj:<layerId>:points        (source)   gj:<layerId>:points:main / :glow / :symbol
-gj:<layerId>:lines         (source)   gj:<layerId>:lines:main / :casing
-gj:<layerId>:polygons      (source)   gj:<layerId>:polygons:main / :outline
+gj:<layerId>:point         (source)   gj:<layerId>:point:main / :glow / :symbol / :heat / :label
+gj:<layerId>:line          (source)   gj:<layerId>:line:main / :casing / :label
+gj:<layerId>:polygon       (source)   gj:<layerId>:polygon:main / :outline / :label
 ```
 
-- The `gj:` prefix is reserved for data layers; `sys:` for system overlays (highlight, measure, locate); `embed:` for SDK-added custom layers. Collisions are impossible by construction — never hand-write a raw layer id outside `core/layers/ids.ts`.
+- The `gj:` prefix is reserved for data layers; `img:` for imagery; `sys:` for system overlays (highlight, measure, locate, terrain). Layers added through the SDK are data layers whose layer id starts with `sdk-`. Collisions are impossible by construction — never hand-write a raw layer id outside `core/layers/ids.ts`.
 - Paint comes from `src/style/` which resolves [simplestyle-spec](https://github.com/mapbox/simplestyle-spec) feature properties into data-driven MapLibre expressions.
 - Visibility: only visible layers are on the map. A layer's sources are built when it's first shown; hiding it sets `layout.visibility` and frees its sources after `EVICT_HIDDEN_MS` (15 s) hidden. Hidden individual features use a `['!', ['in', ['get','_fid'], …]]` filter.
 - Re-rendering is change-driven: the renderer diffs by layer identity and only rewrites sources whose layer object changed (layers are immutable in the store).
-- Interactions (`core/layers/interactions.ts`) attach hover/click/contextmenu handlers per rendered layer and translate hits back into `{layerId, featureId}` via `_fid` — UI code never sees MapLibre event objects.
+- Interactions (`core/layers/interactions.ts`) attach hover and click handlers to the map and translate hits back into features via `_fid`; the `pointer` binding dispatches context-menu events. UI code never sees MapLibre event objects.
 
 ### Imagery, terrain, time, compare
 
-- **Imagery** (`core/imagery/renderer.ts`) reconciles `useImageryStore` the same identity-diff way, inserting rasters beneath basemap labels (or above the whole basemap with `placement: 'top'`) and always beneath data. Tile templates containing `{time}` are re-resolved (quantized per layer) as the timeline moves. Cloud-optimised GeoTIFFs go through a `cog://` MapLibre protocol (`core/imagery/cog.ts`): geotiff.js (lazy-loaded, decoding in a worker pool) reads the overview nearest each tile's resolution with HTTP range requests, and a 16 px mesh reprojects EPSG:4326/3857/UTM to Web Mercator with bilinear sampling, returning an `ImageBitmap`. COG headers are opened as soon as a layer is added, so a chapter's scenes are ready when its flight lands; nothing is proxied or re-hosted.
+- **Imagery** (`core/imagery/renderer.ts`) reconciles `useImageryStore` the same identity-diff way, inserting rasters beneath basemap labels (or above the whole basemap with `placement: 'top'`) and always beneath data. Tile templates containing `{time}` are re-resolved (quantized per layer) as the timeline moves. Cloud-optimised GeoTIFFs go through a `cog://` MapLibre protocol (`core/imagery/cog.ts`): geotiff.js (lazy-loaded, decoding in a worker pool) reads the overview nearest each tile's resolution with HTTP range requests, and a 16 px mesh reprojects EPSG:4326/3857/UTM to Web Mercator with bilinear sampling, returning an `ImageBitmap`. COG headers are opened as soon as a layer becomes visible, so a chapter's scenes are ready when its flight lands; nothing is proxied or re-hosted.
 - **Terrain** (`core/basemap/terrain.ts`) adds open Terrarium DEM tiles (AWS Open Data) as 3D terrain + hillshade + sky, re-applied after every style load. MapLibre 6 keeps flights and gestures on the ground by itself (the 5.x workarounds are gone). What remains:
   - The chase camera passes `elevation` explicitly, because `jumpTo` with a fractional zoom looks the ground up in a DEM tile that may not be loaded.
   - When a flight ends over terrain whose height wasn't known as it started (a cold load from a chapter link), MapLibre keeps the camera altitude and lands up to a zoom level too far out; the camera binding glides to the requested zoom before reporting the flight as settled.
@@ -140,7 +142,7 @@ gj:<layerId>:polygons      (source)   gj:<layerId>:polygons:main / :outline
 
 `src/stories/index.ts` is a lazy facade (`loadStory`, `goToChapter`, `closeStory` are async and load the story runtime on first use); the story feature itself imports `stories/runtime` directly.
 
-`features/map/Map.tsx` is a thin mount point: it creates the map, hands it to `startMapEngine`, and renders chrome (starfield, file-drop overlay).
+`features/map/Map.tsx` is a thin mount point: it renders the container, starfield and file-drop overlay, and calls `mountMap` (`features/map/map-runtime.ts`), which creates the map and hands it to `startMapEngine`.
 
 ## UI: chrome, layouts, themes
 
@@ -154,15 +156,15 @@ gj:<layerId>:polygons      (source)   gj:<layerId>:polygons:main / :outline
 
 The base map is the product; everything else is optional and must not slow it down.
 
-- **Shell first, map in parallel.** The page shell (logo, search, toolbar, panels' frame) renders from ~120 kB of JS; `features/map/map-runtime.ts` — MapLibre, the engine, the renderer, the basemap style — is its own chunk, requested as soon as the shell's code runs while `index.html` has already started downloading MapLibre (modulepreload). On a throttled phone the UI paints in ~1.4 s instead of ~2.9 s, and the map draws no later than before.
-- **Budget** (`npm run size`, CI): the map-ready load — shell + MapLibre + map runtime — is ≈431 kB gzipped (budget 440 kB), plus MapLibre's worker. Panels, stories, the timeline, compare, imagery/COG, terrain, the chase camera, the media card, the properties dialog, the embed bridge and PostHog are separate chunks loaded on first use.
+- **Shell first, map in parallel.** The page shell (logo, search, toolbar, panels' frame) renders from ~120 kB of JS and CSS; `features/map/map-runtime.ts` — MapLibre, the engine, the renderer, the basemap style — is its own chunk, requested as soon as the shell's code runs while `index.html` has already started downloading MapLibre (modulepreload). On a throttled phone the UI paints in ~1.4 s instead of ~2.9 s, and the map draws no later than before.
+- **Budget** (`npm run size`, CI): the map-ready load — shell + MapLibre + map runtime — is ≈434 kB gzipped (budget 440 kB), plus MapLibre's worker. Panels, stories, the timeline, compare, imagery/COG, terrain, the chase camera, the media card, the properties dialog, the embed bridge and PostHog are separate chunks loaded on first use.
 - **MapLibre** is served unbundled from `/vendor/maplibre-gl@<version>/` in production (`vite.config.ts` `maplibreVendor`), so returning visitors keep it across our deploys and it finds its worker next to itself. Since 6.13 the worker carries its own copy of the shared code: a separate ≈147 kB download with its own line and budget (160 kB) in `npm run size`. Nothing outside `map-runtime.ts` (and lazy chunks) may import `maplibre-gl` at runtime — use `import type`.
 - **Nothing competes with the first map render**: analytics and panel prefetching wait for the map's first `idle` (`lib/after-map-idle.ts`), not just an idle main thread, so they don't steal bandwidth from tiles and glyphs on slow networks. Google Analytics never loads inside embeds.
 - **Per-frame work stays out of React**: during playback only the timeline's readout, scrubber and caption re-render; the compass rotates its icon on the DOM (the chase camera turns the map every frame). Track trails are re-sent to the worker at ~20 Hz (the head every frame), and empty pulse updates are skipped — on a 4×-throttled phone playback runs at MapLibre's own terrain frame rate.
 - **Bounded caches**: open COGs are LRU-capped (8 scenes, ≤12 MB of cached blocks each), the chase camera's DEM sampler holds ≤96 tiles.
 - **Demo data** lives in `public/samples/` and is fetched on click — real open datasets (USGS, NOAA IBTrACS, PB2002, NIFC), rebuilt with `node scripts/build-samples.mjs`. Fonts are self-hosted (`@fontsource-variable`).
 - **Big layers**: the layers panel renders 150 rows per section with "Show more" and caches feature area/length; the timeline histogram re-renders only when data changes (playback moves a clip).
-- **Adding a feature**: import it with `lazy(() => import(...))` (UI) or `core/lazy.ts` (engine), and keep it out of `@/core`'s barrel.
+- **Adding a feature**: import it with `lazy(() => import(...))` (UI) or `core/lazy.ts` (engine).
 
 ## Extensions: the registries
 
@@ -171,12 +173,12 @@ Everything a contributor typically adds is a registration, not a core edit (five
 | Registry | Registers | Built-ins |
 |---|---|---|
 | `extensions/panels` | Control-bar panels `{id, title, icon, order, ...lazyPanel(() => import(…)), embedVisible?, mobileVisible?, useHidden?, useBadge?}` | import, layers, stories, measure, embed |
-| `extensions/context-menu` | Right-click actions `{id, label, icon, visible(ctx), onSelect(ctx)}` | add marker, measure, zoom-to, properties, copy, delete |
-| `extensions/sources` | Data ingestion `{id, label, canHandle(input), load(input) → DataLayer}` | file, url, raw text/paste, sample |
-| `extensions/tools` | Exclusive pointer modes `{id, cursor, onMapClick, activate/deactivate}` | measure (future: draw, snap-edit) |
-| `extensions/imagery` | Imagery presets `{id, name, group, dated?, create(date)}` for the layers panel's "Add imagery" | NASA GIBS MODIS/VIIRS/HLS/IMERG products |
+| `extensions/context-menu` | Right-click actions `{id, label, group?, order?, isVisible?(ctx), execute(ctx)}` (icons: `ICON_MAP` in `features/context-menu/ContextMenu.tsx`) | add marker, measure, zoom-to, properties, copy, delete |
+| `extensions/sources` | Data ingestion `{id, label, canHandle(input), load(input) → {collection, name}}`; `ingest()` turns the result into a layer | GeoJSON as file, url, text, parsed data |
+| `extensions/tools` | Exclusive pointer modes `{id, cursor?, onMapClick?, onActivate?, onDeactivate?}` | measure (future: draw, snap-edit) |
+| `extensions/imagery` | Imagery presets `{id, name, description, group, dated?, create(date)}` for the layers panel's "Add imagery" | NASA GIBS MODIS/VIIRS/HLS/IMERG products |
 
-Registries are plain modules with `register()` + `list()`; built-ins self-register from `extensions/*/builtin/`. An eventual plugin system (user scripts, npm packages) will feed these same registries — that is the extension story, so keep their surfaces small and serializable.
+Registries are plain modules with register and list functions. `registerBuiltinExtensions()` (`src/extensions/index.ts`) fills them at startup: panels from `features/controls/register-panels.ts`, everything else from `extensions/*/builtin/`. An eventual plugin system (user scripts, npm packages) will feed these same registries — that is the extension story, so keep their surfaces small and serializable.
 
 ### Future: bring-your-own basemap & tiles
 
@@ -184,7 +186,7 @@ Registries are plain modules with `register()` + `list()`; built-ins self-regist
 
 ## Integrations: one command surface, many transports
 
-`src/integrations/commands.ts` is the canonical, versioned description of everything an external caller can do to a map: camera (`flyTo`, `jumpTo`, `fitBounds`), appearance (`setTheme`, `setProjection`), data (`setGeoJSON`, `addLayer`, `removeLayer`, `clearLayers`, `listLayers`, `setLayerVisibility`), and inspection (`getCenter`, `getZoom`, `getBearing`, `getBounds`). Events flow the other way: `load`, `move`, `moveend`, `click`, `theme:change`, `projection:change`, `error`.
+[`src/integrations/commands.ts`](../src/integrations/commands.ts) is the canonical, versioned description of everything an external caller can do to a map: camera, appearance, data, inspection, imagery, terrain, time, comparison and stories. `COMMAND_NAMES` lists the commands. Events flow the other way: `EVENT_NAMES`.
 
 Transports adapt that surface to a channel:
 
@@ -192,23 +194,23 @@ Transports adapt that surface to a channel:
 2. **postMessage** (`integrations/embed/`) — the live iframe protocol (`source: "geojson.app.embed", v: 1`). `embed.js` (built from `integrations/embed/sdk.ts`) is the host-side client. The wire protocol v1 is **frozen** — see `docs/developers-api.md` stability guarantees; extensions must be additive.
 3. **MCP** (`docs/integrations.md`) — an MCP server exposes the same commands as agent tools. Because the schema is shared, an agent tool call and an SDK method call execute identical store actions.
 
-The executor (`integrations/executor.ts`) is transport-independent: `execute(command) → result` against the stores + map instance. Bridges are ~thin: validate envelope → `execute` → reply.
+The executor (`integrations/executor.ts`) is transport-independent: `executeCommand(name, args) → result` against the stores + map instance. Bridges are thin: validate envelope → `executeCommand` → reply.
 
 ## Operational setup
 
-- **Hosting**: Cloudflare Pages serves `dist/` (app + `embed.js`). Tiles are a PMTiles archive behind a Cloudflare Worker (`secrets/wrangler.toml`; see `secrets/README.md`). Basemap fonts/sprites come from protomaps CDN.
+- **Hosting**: Vercel serves `dist/` (app + `embed.js`); see [deployment.md](deployment.md). Tiles are a PMTiles archive behind a Cloudflare Worker (`secrets/wrangler.toml`; see `secrets/README.md`). Basemap fonts/sprites come from protomaps CDN.
 - **Analytics**: `track('<noun>_<verb>', props)` from `lib/analytics.ts` (PostHog when `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` is set; loaded at idle). Keep analytics out of `core/` — capture at the UI/action layer.
-- **Security**: untrusted input (story documents, `?geojson=`, SDK calls) never reaches an HTML sink unsanitised — `lib/safe.ts` (`httpUrl`, `sanitizeAttribution`) guards links and MapLibre attribution HTML; story sources/credits are validated at parse time; `lib/external-feature.ts` strips `_`-prefixed internals from anything leaving the app. `vercel.json` sets a CSP (scripts from our origin + the two analytics hosts only), `nosniff`, a referrer policy and cache rules; the app stays frameable for embeds.
+- **Security**: untrusted input (story documents, `?geojson=`, SDK calls) never reaches an HTML sink unsanitised — `lib/safe.ts` (`httpUrl`, `sanitizeAttribution`) guards links and MapLibre attribution HTML; story sources/credits are validated at parse time; `lib/external-feature.ts` strips `_`-prefixed internals from anything leaving the app. `vercel.json` sets a CSP (scripts from our origin + the two analytics hosts only), `nosniff`, a referrer policy and a permissions policy; the app stays frameable for embeds.
 - **Build**: `npm run build` = type-check (`tsc` from TypeScript 7; ESLint uses the TypeScript 6 API via the `typescript` alias until typescript-eslint supports 7) + app build (Vite 8/Rolldown) + embed SDK build (IIFE lib). `npm run lint` = ESLint 10 flat config, zero warnings. `npm test` = Vitest (Node environment) for core, state, stories, integrations and registries. `npm run size` = initial-load budget.
 
 ## Invariants (do not break)
 
-1. `core/` stays React-free; `state/` stays MapLibre-free (stores hold data, not map objects).
-2. All MapLibre ids go through `core/layers/ids.ts` namespaces (`gj:` data incl. pulses/tracks, `img:` imagery, `sys:` overlays/terrain, `embed:`).
+1. `core/` stays React-free; `state/` stays MapLibre-free (stores hold data, not map objects). The one exception is `map-store`, which holds the live map handle.
+2. All MapLibre ids go through `core/layers/ids.ts` namespaces (`gj:` data incl. pulses/tracks, `img:` imagery, `sys:` overlays/terrain).
 3. `_fid` is the only feature-addressing mechanism; never reintroduce positional indices.
 4. Embed protocol v1 wire format is frozen; changes are additive (new methods/events) or versioned (`v: 2`).
 5. Tile serving stays static/Cloudflare; no feature may require a stateful backend by default.
-6. Every registry built-in lives under `extensions/*/builtin/` and registers itself — `app/` composes, it does not enumerate.
+6. Every built-in goes through its registry, from `registerBuiltinExtensions()` — `app/` composes, it does not enumerate.
 7. Internal `_`-prefixed properties never leave the app (`lib/external-feature.ts` for copy, export and protocol events).
 8. Optional features load lazily; the initial load stays within the `npm run size` budget.
 9. Untrusted strings reach HTML sinks only through `lib/safe.ts` (MapLibre attribution renders HTML); links from documents go through `httpUrl`.

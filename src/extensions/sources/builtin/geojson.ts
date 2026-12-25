@@ -47,7 +47,7 @@ export const geojsonUrlProvider: SourceProvider = {
   },
 };
 
-/** Raw GeoJSON text (paste box). */
+/** Raw GeoJSON text. */
 export const geojsonTextProvider: SourceProvider = {
   id: 'geojson-text',
   label: 'GeoJSON text',

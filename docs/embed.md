@@ -1,6 +1,8 @@
 # Embedding geojson.app Maps
 
-geojson.app provides a lightweight JavaScript SDK (`embed.js`) that lets you add interactive maps with GeoJSON data to any website. As of v2 the SDK also exposes an **imperative API** for driving the map after it's mounted — fly to new locations, switch themes, swap data — without re-mounting the iframe.
+geojson.app provides a lightweight JavaScript SDK (`embed.js`) that lets you add interactive maps with GeoJSON data to any website. It also has an **imperative API** for driving the map after it's mounted — fly to new locations, switch themes, swap data — without re-mounting the iframe.
+
+This is the guide. The complete reference is [developers-api.md](developers-api.md).
 
 ## Quick Start
 
@@ -19,7 +21,7 @@ The SDK creates a managed iframe inside the target element, handling sizing, res
 
 ## Installation
 
-Add the SDK script to your page. It can be placed anywhere — the SDK processes queued commands, so the script can load before or after your `GeoJSONApp()` calls.
+Add the SDK script to your page, before your `GeoJSONApp()` calls. To call it before the script has loaded, use the queue below.
 
 ```html
 <script src="https://geojson.app/embed.js"></script>
@@ -54,11 +56,13 @@ Creates a new map instance inside the specified element and returns an `EmbedIns
 |--------|------|---------|-------------|
 | `element` | `string \| HTMLElement` | _(required)_ | CSS selector or DOM element to mount the map into. |
 | `geojson` | `string` | — | URL to a GeoJSON file (`FeatureCollection` or `Feature`). Relative URLs resolve against your page. The file needs a [CORS header](#cors-requirements), also on your own site. |
+| `story` | `string` | — | A [story](stories.md) to open: a built-in story's name or a story document URL. |
+| `chapter` | `number \| string` | `0` | Initial story chapter (index or id). |
 | `center` | `[lng, lat]` | `[105, -5]` | Initial map center as `[longitude, latitude]`. |
 | `zoom` | `number` | `2.8` | Initial zoom level (0–22). |
 | `theme` | `string` | `"light"` | `"light"`, `"dark"`, `"white"`, `"grayscale"`, `"black"`. |
 | `projection` | `string` | `"mercator"` | `"mercator"` or `"globe"`. |
-| `interactive` | `boolean` | `true` | Enable map pan, zoom, and click interactions. |
+| `interactive` | `boolean` | `true` | `false` turns off pan, zoom, rotation, the context menu and hover cards. Clicks still select features and emit `click`. |
 | `chrome` | `string` | `"minimal"` | `"full"`, `"minimal"`, or `"none"`. See below. |
 | `attribution` | `string` | (see below) | `"visible"` or `"compact"`. Default `"visible"`; `"compact"` when `chrome: "none"`. |
 | `controls` | `boolean` | `false` | **Deprecated** — `true` is equivalent to `chrome: "full"`. |
@@ -67,9 +71,9 @@ Creates a new map instance inside the specified element and returns an `EmbedIns
 
 ### Chrome Modes
 
-| `chrome` | Layer panel | Context menu | Attribution |
-|----------|-------------|--------------|-------------|
-| `"full"` | ✓ | ✓ | full |
+| `chrome` | Toolbar, panels, timeline | Context menu | Attribution |
+|----------|---------------------------|--------------|-------------|
+| `"full"` | ✓ | ✓ (when `interactive`) | full |
 | `"minimal"` _(default)_ | ✗ | ✓ (when `interactive`) | full |
 | `"none"` | ✗ | ✗ | compact pill |
 
@@ -77,65 +81,15 @@ Use `"none"` when your host page provides its own UI and only wants a basemap ca
 
 ## Imperative API
 
-`GeoJSONApp("create", ...)` returns an `EmbedInstance`. All methods are async — they round-trip through `postMessage` and reject with a typed error if the iframe doesn't ack within **5 seconds** of being sent the command. Commands issued before `ready()` resolves are queued and dispatched once the map's `load` event fires; they wait as long as that takes (a map below the fold loads when the reader scrolls near it), or until `destroy()` rejects them. See [Timeouts](developers-api.md#timeouts).
+`GeoJSONApp("create", ...)` returns an `EmbedInstance`. All methods are async — they round-trip through `postMessage` and reject with a typed error if the iframe doesn't ack within **5 seconds** (60 for `loadStory`) of being sent the command. Commands issued before `ready()` resolves are queued and dispatched once the map's `load` event fires; they wait as long as that takes (a map below the fold loads when the reader scrolls near it), or until `destroy()` rejects them. See [Timeouts](developers-api.md#timeouts).
 
-```ts
-type EmbedInstance = {
-  iframe: HTMLIFrameElement;
-  destroy(): void;
-
-  ready(): Promise<void>;
-
-  // Camera
-  flyTo(opts: { center?: [lng, lat]; zoom?: number; bearing?: number;
-                pitch?: number; duration?: number }): Promise<void>;
-  jumpTo(opts: { center?: [lng, lat]; zoom?: number; bearing?: number;
-                 pitch?: number }): Promise<void>;
-  fitBounds(bounds: [[lng, lat], [lng, lat]],
-            opts?: { padding?: number; duration?: number; maxZoom?: number }): Promise<void>;
-
-  // State
-  setTheme(theme: 'light' | 'dark' | 'white' | 'grayscale' | 'black'): Promise<void>;
-  setProjection(projection: 'mercator' | 'globe'): Promise<void>;
-
-  // Data
-  setGeoJSON(data: string | GeoJSON.FeatureCollection | GeoJSON.Feature): Promise<void>;
-  addLayer(spec: { id: string;
-                   data: GeoJSON.FeatureCollection | GeoJSON.Feature;
-                   name?: string;
-                   paint?: Record<string, unknown> }): Promise<void>;
-  removeLayer(id: string): Promise<void>;
-  clearLayers(): Promise<void>;
-  // Additive to protocol v1 (2026):
-  listLayers(): Promise<{ id: string; name: string; origin: string;
-                          featureCount: number; visible: boolean }[]>;
-  setLayerVisibility(id: string, visible: boolean): Promise<void>;
-
-  // Inspection
-  getCenter(): Promise<[lng, lat]>;
-  getZoom(): Promise<number>;
-  getBearing(): Promise<number>;
-  getBounds(): Promise<[[lng, lat], [lng, lat]]>;
-
-  // Events
-  on(event: EmbedEvent, cb: (payload: unknown) => void): () => void; // returns unsubscribe
-  off(event: EmbedEvent, cb: (payload: unknown) => void): void;
-};
-```
+Every method, with arguments and examples: [`EmbedInstance` reference](developers-api.md#embedinstance-reference). TypeScript types to copy: [TypeScript Types](developers-api.md#typescript-types).
 
 ### Events
 
-| Event | Payload | Notes |
-|-------|---------|-------|
-| `load` | _none_ | Fires once when the map is initialised. |
-| `move` | `{ center, zoom, bearing, pitch }` | Throttled to ~60fps. |
-| `moveend` | `{ center, zoom, bearing, pitch, bounds }` | Fires after camera settles. |
-| `click` | `{ lngLat, features }` | `features` are the GeoJSON features at the click point as you loaded them, each once (basemap excluded). |
-| `theme:change` | `{ theme }` | Fires when the active theme changes. |
-| `projection:change` | `{ projection }` | Fires when the active projection changes. |
-| `error` | `{ code, message, where }` | Fires for failed commands, and with code `load_failed` when the map can't start. |
+`map.on(event, callback)` listens to the map (`load`, `click`, `moveend`, `story:chapter`, …) and returns a function that stops listening. All events and their payloads: [Events](developers-api.md#events).
 
-Method errors are also rejections of the corresponding Promise, so for those listening on `error` is optional.
+A failed command rejects its own Promise and also fires `error`. A map that can't start is reported only by `error` (code `load_failed`).
 
 ## Examples
 
@@ -182,7 +136,7 @@ Method errors are also rejections of the corresponding Promise, so for those lis
 </script>
 ```
 
-### Static one-shot embed (legacy)
+### Static one-shot embed
 
 ```html
 <div id="map" style="width: 100%; height: 400px;"></div>
@@ -221,42 +175,16 @@ const b = GeoJSONApp("create", { element: "#map-b", geojson: "/b.geojson", theme
 
 The SDK is a thin wrapper around a postMessage protocol. If you can't or don't want to use `embed.js`, you can target the protocol directly.
 
-**Host → iframe (command):**
-```js
-iframe.contentWindow.postMessage({
-  source: "geojson.app.embed",
-  v: 1,
-  id: "<uuid>",
-  method: "flyTo",
-  args: { center: [85.3, 27.7], zoom: 11, duration: 800 },
-}, "https://geojson.app");
-```
-
-**Iframe → host (response):**
-```js
-// success
-{ source: "geojson.app.embed", v: 1, replyTo: "<uuid>", ok: true, result: undefined }
-// failure
-{ source: "geojson.app.embed", v: 1, replyTo: "<uuid>", ok: false,
-  error: { code: "method_failed", message: "..." } }
-```
-
-**Iframe → host (event push):**
-```js
-{ source: "geojson.app.embed", v: 1, event: "click",
-  payload: { lngLat: [85.3, 27.7], features: [...] } }
-```
-
-Method names are the same as the imperative API: `flyTo`, `jumpTo`, `fitBounds`, `setTheme`, `setProjection`, `setGeoJSON`, `addLayer`, `removeLayer`, `clearLayers`, `listLayers`, `setLayerVisibility`, `getCenter`, `getZoom`, `getBearing`, `getBounds`.
+Message formats, method names and a minimal client: [postMessage Protocol (v1)](developers-api.md#postmessage-protocol-v1).
 
 ## Embed Behavior
 
 When a map is embedded:
 
 - **Top bar**: The geojson.app logo and search bar are always hidden in embed mode.
-- **Layer panel & toolbar**: Shown only when `chrome: "full"`.
+- **Toolbar, panels & timeline**: Shown only when `chrome: "full"`.
 - **Context menu**: Available when `interactive: true` and `chrome` is `"full"` or `"minimal"`.
-- **Auto-load**: A `geojson` URL is fetched and rendered automatically.
+- **Auto-load**: A `geojson` URL or a `story` is fetched and shown automatically.
 - **Imperative updates**: `flyTo`, `setTheme`, `setGeoJSON`, etc. take effect in place — no iframe re-mount, no flicker.
 
 ## CORS Requirements
@@ -276,6 +204,7 @@ https://raw.githubusercontent.com/user/repo/main/data.geojson
 
 - **FeatureCollection** — standard GeoJSON with multiple features
 - **Feature** — a single Feature, automatically wrapped in a FeatureCollection
+- **Geometry** — a bare geometry (`Point`, `Polygon`, …), automatically wrapped in a Feature
 
 ## Feature Styling
 
@@ -284,6 +213,8 @@ GeoJSON features support [simplestyle-spec](https://github.com/mapbox/simplestyl
 | Property | Description |
 |----------|-------------|
 | `marker-color` | Marker fill color (Point geometries) |
+| `marker-size` | `"small"`, `"medium"` or `"large"` |
+| `marker-symbol` | [Maki](https://labs.mapbox.com/maki-icons/) icon name, or a letter or number up to 99 |
 | `stroke` | Line/polygon outline color |
 | `stroke-width` | Line/polygon outline width |
 | `stroke-opacity` | Line/polygon outline opacity |

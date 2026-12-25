@@ -53,6 +53,7 @@ Some renderings don't belong to individual features. They live on the layer (`Da
 |---|---|
 | `labelField` | Text labels from a property (beside points, along lines, inside polygons). `labelMinZoom` hides them when zoomed out. Label colours follow the theme. |
 | `heatmap` | Points render as a density heatmap that hands over to individual markers when zoomed in (`true`, or `{ radius, weightField, maxWeight, handoverZoom, intensity }`; lower `intensity` for dense datasets that saturate). |
+| `tooltipFields` | Properties shown in the hover card, in this order (at most four). Default: the first few that aren't styling or media. |
 
 ### Time-driven styling
 

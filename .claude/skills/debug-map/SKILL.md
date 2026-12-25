@@ -22,7 +22,7 @@ useLayersStore.getState().selection;       // {layerId, featureId} | null
 
 ```js
 const map = (await import('/src/state/map-store.ts')).getMap();
-map.getStyle().layers.map(l => l.id).filter(id => id.includes(':'));  // app layers: gj:<layer>:<bucket>:<role>, sys:<overlay>
+map.getStyle().layers.map(l => l.id).filter(id => id.includes(':'));  // app layers: gj:<layer>:<bucket>:<role>, img:<imagery>:raster, sys:<overlay>
 map.getFilter('gj:L1:point:main');          // hidden-feature filter (['!', ['in', ['get','_fid'], …]])
 await map.getSource('sys:highlight').getData();  // use getData(), not the private _data
 map.isStyleLoaded(); map.loaded();

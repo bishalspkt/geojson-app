@@ -51,10 +51,11 @@ npm test           # Vitest unit tests (stores, executor, ingestion — no mocks
 npm run build      # type-check + app build + embed SDK build
 npm run size       # initial-load budget (after build)
 npm run lint       # ESLint, zero-warnings policy
+npm run test:e2e   # browser tests on the build, in your installed Chrome
 npm run preview    # preview the production build
 ```
 
-Requires Node 26 (`.nvmrc`); 24 also works. CI runs lint + test + build + the initial-load budget + an embed-size guard on every PR. All docs are indexed in **[docs/](docs/README.md)**; changes are tracked in the **[CHANGELOG](CHANGELOG.md)**.
+Requires Node 26 (`.nvmrc`); 24 also works. CI runs all of these, plus a size limit for `embed.js`, on every PR. `main` deploys to Vercel ([docs/deployment.md](docs/deployment.md)). All docs are indexed in **[docs/](docs/README.md)**; changes are tracked in the **[CHANGELOG](CHANGELOG.md)**.
 
 ## Architecture in one paragraph
 

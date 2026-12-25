@@ -25,7 +25,7 @@ npm run size       # initial-load budget (after build) — lazy-load optional fe
 npm run test:e2e   # Playwright smoke tests of the build in Chrome (after build)
 ```
 
-CI runs the same gates plus the embed-size guard on every push/PR (`.github/workflows/ci.yml`).
+CI runs the same gates plus the embed-size guard on every PR and push to `main` (`.github/workflows/ci.yml`, and `smoke.yml` for the browser tests).
 
 **Imports between layers** (`core/` without React, `state/` at the bottom, no direct MapLibre imports outside the lazy modules) are lint errors; the rules are in `eslint.config.js`. `npm run size` fails if the map ends up in the page shell another way.
 
@@ -37,7 +37,7 @@ CI runs the same gates plus the embed-size guard on every push/PR (`.github/work
 
 Then verify by hand in the dev server:
 
-1. Import a sample dataset (Import panel → "Volcanoes") — features render, camera fits.
+1. Import a sample dataset (Import panel → "Earthquakes") — features render, camera fits.
 2. Click a feature on the map — it highlights and the Layers panel selects it.
 3. Toggle visibility (feature and layer level) — map updates.
 4. Right-click → Zoom to Feature / View Properties / Delete.
@@ -78,4 +78,4 @@ The architecture, layer model, and invariants: [docs/architecture.md](docs/archi
 
 ## Deployment (maintainers)
 
-See [docs/deployment.md](docs/deployment.md) — Pages auto-deploys `main`; the tile worker deploys manually via wrangler; tile archives rotate through dated URLs.
+See [docs/deployment.md](docs/deployment.md) — Vercel deploys every push to `main`; the tile worker deploys manually via wrangler; tile archives rotate through dated URLs.

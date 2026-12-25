@@ -21,7 +21,7 @@ let stopFollowing: (() => void) | null = null;
 
 export interface LoadStoryOptions {
   chapter?: number | string;
-  /** Resolve only once every layer has loaded (SDK callers). Default: after the opening chapter's layers. */
+  /** Resolve only once every layer has loaded (used by the tests). Default: after the opening chapter's layers. */
   waitForAll?: boolean;
 }
 
@@ -52,7 +52,7 @@ export async function loadStory(url: string, opts: LoadStoryOptions = {}): Promi
 }
 
 /**
- * Open an already-parsed story (SDK callers may pass documents inline).
+ * Open an already-parsed story.
  *
  * Data layers load on demand so low-end devices only download, parse and hold
  * what the reader is near: the opening chapter's layers before it opens, the

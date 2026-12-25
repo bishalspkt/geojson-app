@@ -29,7 +29,7 @@ export const <name>Tool: MapTool = {
 
 3. **Register** in `src/extensions/index.ts` → `registerBuiltinExtensions()`: `registerTool(<name>Tool);`. The engine resolves tools by id — no engine changes needed.
 
-4. **Map visualization** (if the tool draws something): add a system overlay in `src/core/overlays/<name>.ts` using `sysId('<name>')` ids (pattern: `measure.ts` — an `ensure<Name>Overlay(map)` + a `set<Name>Data(map, …)` setter). Wire it in `src/core/engine.ts`: ensure it in the initial-paint block AND in the theme-swap `style.load` handler, add its layer ids to the raise list, and subscribe its store slice. This is the one place tools currently touch the engine.
+4. **Map visualization** (if the tool draws something): add a system overlay in `src/core/overlays/<name>.ts` using `sysId('<name>')` ids (pattern: `measure.ts` — an `ensure<Name>Overlay(map)` + a `set<Name>Data(map, …)` setter). Wire it in `src/core/bindings/data-layers.ts`: ensure it and set its data in `paint()` (runs at start and after every theme swap), add its layer ids to `raiseSystemOverlays`, and subscribe its store slice in `cleanups`. This is the one place tools touch the engine.
 
 5. **Activate/deactivate from UI**: `useToolsStore.getState().setActiveTool('<name>' | null)`. If the tool pairs with a panel, add the pairing to `src/features/controls/panel-policy.ts` (see the measure pairing) so opening/closing the panel drives the tool.
 

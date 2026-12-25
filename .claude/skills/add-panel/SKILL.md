@@ -24,7 +24,7 @@ export default function <Name>Panel() {
 ```
 
 - Read app state with store hooks: `useLayersStore`, `useToolsStore`, `useSettingsStore`, `useUiStore` from `@/state/*`.
-- Panels take NO props. State that must survive close/reopen goes in a colocated micro zustand store (pattern: `LayersPanel.tsx` → `usePanelUiStore`).
+- Panels take NO props. State that must survive close/reopen goes in a colocated micro zustand store (pattern: `LayersPanel.tsx` → `usePanelUi`).
 - Match the visual language with theme tokens so dark mode works: `font-heading text-sm font-extrabold` headings, `eyebrow` section labels, `text-xs text-muted-foreground` hints, `bg-hover` hovers, `IconButton` / `Segmented` from `@/components/ui`. Never raw greys or `bg-white/…`. Copy structure from `MeasurePanel.tsx` (simplest full example; shows `footer`).
 - Analytics: `track('<noun>_<verb>', {...})` from `@/lib/analytics`. User-facing errors: `notify(message)` from `@/state/notify-store` (no `alert()`).
 
@@ -45,7 +45,7 @@ registerPanel({
 
 3. **Panel open/close side effects** (only if needed — e.g. pairing with a tool): extend `src/features/controls/panel-policy.ts` `setPanelWithPolicy`. The measure panel/tool pairing is the pattern.
 
-4. **If the panel activates an interactive tool**, register the tool separately (see the add-tool section of `docs/extending.md`) and pair it in panel-policy.
+4. **If the panel activates an interactive tool**, register the tool separately (see section 4 of `docs/extending.md`) and pair it in panel-policy.
 
 ## Verify
 

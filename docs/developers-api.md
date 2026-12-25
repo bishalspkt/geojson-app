@@ -140,7 +140,7 @@ await Promise.race([map.ready(), limit]);
 
 ### Cross-origin safety
 
-The SDK sends commands with a fixed `targetOrigin` (the origin from which `embed.js` was loaded). The iframe accepts commands only when their source `Window` matches its own; responses include `replyTo` IDs so out-of-order or spoofed messages can't satisfy your pending Promises.
+The SDK sends commands with a fixed `targetOrigin` (the origin from which `embed.js` was loaded). The iframe accepts commands only from the window that embeds it; responses include `replyTo` IDs so out-of-order or spoofed messages can't satisfy your pending Promises.
 
 ---
 
@@ -160,7 +160,7 @@ Creates a map instance inside `options.element` and returns an `EmbedInstance`.
 | `zoom` | `number` | `2.8` | Initial zoom (0–22). |
 | `theme` | `MapTheme` | `"light"` | One of `"light"`, `"dark"`, `"white"`, `"grayscale"`, `"black"`. |
 | `projection` | `"mercator" \| "globe"` | `"mercator"` | Map projection. |
-| `interactive` | `boolean` | `true` | If `false`, all pointer interactions are disabled. |
+| `interactive` | `boolean` | `true` | If `false`, the reader can't pan, zoom or rotate the map, and gets no context menu or hover card. Clicks still select features and emit `click`. |
 | `chrome` | `"full" \| "minimal" \| "none"` | `"minimal"` (embed) | UI to show. See [Chrome & Attribution](#chrome--attribution). |
 | `attribution` | `"visible" \| "compact"` | `"visible"` (or `"compact"` when `chrome: "none"`) | Style of the OSM/Protomaps attribution. |
 | `controls` | `boolean` | `false` | **Deprecated.** `true` ≡ `chrome: "full"`. |
@@ -183,9 +183,9 @@ If the queue stub form is used (async script load), the call returns `undefined`
 
 The `chrome` option controls the in-iframe UI.
 
-| `chrome` value | Layer panel | Context menu | Attribution default |
+| `chrome` value | Toolbar, panels, timeline | Context menu | Attribution default |
 |---|---|---|---|
-| `"full"` | shown | shown | `visible` |
+| `"full"` | shown | shown if `interactive` | `visible` |
 | `"minimal"` _(default in embed)_ | hidden | shown if `interactive` | `visible` |
 | `"none"` | hidden | hidden | `compact` |
 
@@ -222,6 +222,8 @@ type EmbedInstance = {
   addLayer(spec: AddLayerArgs): Promise<void>;
   removeLayer(id: string): Promise<void>;
   clearLayers(): Promise<void>;
+  listLayers(): Promise<LayerInfo[]>;
+  setLayerVisibility(id: string, visible: boolean): Promise<void>;
 
   // Inspection
   getCenter(): Promise<[lng, lat]>;
@@ -397,7 +399,7 @@ await map.clearLayers();
 
 #### `listLayers(): Promise<LayerInfo[]>`
 
-_Additive to protocol v1 (2026)._ Lists every data layer on the map — the primary dataset, `addLayer` layers (reported under the id you supplied), and layers the user created in-app (uploads, search pins).
+_Additive to protocol v1 (2026)._ Lists every data layer on the map — the primary dataset, `addLayer` layers (reported under the id you supplied), and the layers of an open story.
 
 ```ts
 const layers = await map.listLayers();
@@ -408,7 +410,7 @@ const layers = await map.listLayers();
 |---|---|---|
 | `id` | `string` | Your id for `addLayer` layers; internal id otherwise. |
 | `name` | `string` | Display name (file name, layer name). |
-| `origin` | `string` | `'sdk' \| 'upload' \| 'url' \| 'paste' \| 'sample' \| 'search' \| 'draw'`. |
+| `origin` | `string` | `'sdk' \| 'upload' \| 'url' \| 'paste' \| 'sample' \| 'search' \| 'draw' \| 'story'`. |
 | `featureCount` | `number` | Features in the layer. |
 | `visible` | `boolean` | Layer visibility. |
 
@@ -422,15 +424,15 @@ await map.setLayerVisibility("route", false);
 
 ##### Layer paint spec
 
-`addLayer` picks the MapLibre layer type from the first feature's geometry:
+A layer can mix geometry types. Each type is drawn with its own MapLibre layer:
 
 | Geometry | Layer type | Default paint |
 |---|---|---|
-| `Point`, `MultiPoint` | `circle` | radius 6, fill `#1d4ed8`, white stroke 1.5 px |
-| `LineString`, `MultiLineString` | `line` | color `#1d4ed8`, width 2 |
-| `Polygon`, `MultiPolygon` | `fill` | color `#1d4ed8`, opacity 0.35, outline `#1d4ed8` |
+| `Point`, `MultiPoint` | `circle` | radius 5–8 px (grows with zoom), fill `#5b21b6`, white stroke 2 px |
+| `LineString`, `MultiLineString` | `line` | color `#7c3aed`, width 1.5–3 px (grows with zoom), opacity 0.7, darker casing |
+| `Polygon`, `MultiPolygon` | `fill` | color `#8b5cf6`, opacity 0.2, outline `#5b21b6` |
 
-`paint` is merged on top of these defaults using MapLibre's paint-property names (`circle-radius`, `line-color`, `fill-opacity`, etc.).
+`paint` uses MapLibre's paint-property names and wins over these defaults and over the features' own [simplestyle properties](#feature-styling-simplestyle-spec). Keys apply by prefix: `circle-*` to points, `line-*` to lines, `fill-*` to polygons; others are ignored. A polygon's outline is styled with the simplestyle `stroke` properties.
 
 ### Inspection
 
@@ -450,7 +452,7 @@ const z = await map.getZoom();
 
 #### `getBearing(): Promise<number>`
 
-Returns the current bearing in degrees clockwise from north.
+Returns the current bearing in degrees clockwise from north, from -180 to 180 (west is -90).
 
 #### `getBounds(): Promise<[[lng, lat], [lng, lat]]>`
 
@@ -521,7 +523,7 @@ await map.setTime({ enabled: false });
 
 While the timeline is on, options you leave out keep their value, so `setTime({ playing: true })` is all a play button needs; `captions: []` removes the captions, and so does a new `start`/`end` range without captions of its own. `enabled: false` turns the timeline off and drops `follow` and `captions`, but keeps the `start`/`end` range for when you turn it on again. `start: null, end: null` (additive) releases the range, so that it follows the data again.
 
-`follow.maxViewSpeed` (additive) slows the timeline while the tracked head would cross more than that fraction of the view per second. `captions` (additive) show short narration above the timeline as the playhead passes each time. Times accept ISO-8601 strings, `YYYY`, `YYYY-MM`, or epoch ms. Layers participate via time properties (`time`, `date`, `start`/`end`, … auto-detected) or per-vertex `coordTimes` on lines (animated tracks) — see [stories.md](stories.md#time-in-data-any-layer-not-just-stories).
+`follow.maxViewSpeed` (additive) slows the timeline while the tracked head would cross more than that fraction of the view per second. `captions` (additive) show short narration above the timeline as the playhead passes each time; the timeline bar itself shows only with `chrome: "full"`. Times accept ISO-8601 strings, `YYYY`, `YYYY-MM`, or epoch ms. Layers participate via time properties (`time`, `date`, `start`/`end`, … auto-detected) or per-vertex `coordTimes` on lines (animated tracks) — see [stories.md](stories.md#time-in-data-any-layer-not-just-stories).
 
 ### Compare
 
@@ -574,15 +576,15 @@ Removes a previously-registered listener for the exact `cb` reference.
 | `move` | `{ center, zoom, bearing, pitch }` | While the camera is animating or being dragged. Throttled to ~60 fps via `requestAnimationFrame`. |
 | `moveend` | `{ center, zoom, bearing, pitch, bounds }` | Once the camera settles. `bounds` is `[[lng, lat], [lng, lat]]`. |
 | `click` | `{ lngLat, features }` | On a map click. `features` lists overlay features (uploaded GeoJSON + `addLayer` layers, **basemap features excluded**). Each feature is listed once, topmost first, as a standard GeoJSON `Feature` with the `geometry`, `properties` and `id` (additive; only if yours had one) it was loaded with; the app's internal `_`-prefixed bookkeeping keys are never included. The whole geometry is sent with every click, so keep very detailed shapes simplified. |
-| `theme:change` | `{ theme }` | After `setTheme` succeeds. |
-| `projection:change` | `{ projection }` | After `setProjection` succeeds. |
+| `theme:change` | `{ theme }` | When the theme changes (`setTheme`, or a story that sets one). |
+| `projection:change` | `{ projection }` | When the projection changes (`setProjection`). |
 | `error` | `{ code, message, where }` | A command failed (`where` is the method name), or the map couldn't start (`code` is `load_failed`, `where` is `map` or `bridge`; `load` won't follow). |
 | `story:chapter` | `{ index, id, title }` | A story chapter opened (story load, `setStoryChapter`, or the reader navigating). |
 
 Payload conventions:
 
 - All coordinates are `[lng, lat]` arrays of two numbers.
-- All zoom/bearing/pitch are numbers (`zoom` 0–22, `bearing` 0–360, `pitch` 0–85).
+- All zoom/bearing/pitch are numbers (`zoom` 0–22, `bearing` -180 to 180, `pitch` 0–85).
 - `lngLat` is always `[lng, lat]` (longitude first), matching GeoJSON convention.
 
 ---
@@ -696,12 +698,12 @@ Methods reject with `Error` objects that carry a `.code` property. The `error` e
 
 | `code` | Meaning |
 |---|---|
-| `timeout` | The iframe didn't respond within 5 seconds of being sent the command. The map may be hung, the iframe may be detached, or the worker may have crashed. |
+| `timeout` | The iframe didn't respond within 5 seconds (60 for `loadStory`) of being sent the command. The map may be hung, the iframe may be detached, or the worker may have crashed. |
 | `destroyed` | The instance was destroyed before the command (sent or still queued) or `ready()` resolved. |
 | `detached` | The iframe has no `contentWindow` (typically removed from the DOM). |
 | `postmessage_failed` | The underlying `postMessage` call threw — usually a serialization issue (e.g. non-cloneable values in `args`). |
 | `method_failed` | The command was received but the iframe rejected it. The `.message` describes the cause (validation error, unknown method, runtime exception). |
-| `load_failed` | `error` event only: the map or its command bridge couldn't start (no WebGL, a failed download). The `.message` describes the cause. |
+| `load_failed` | `error` event only: the map or its command bridge couldn't start (no WebGL 2, a failed download). The `.message` describes the cause. |
 
 Typical handling pattern:
 
@@ -760,7 +762,7 @@ await map.ready();
 const slides = [
   { center: [85.32, 27.71], zoom: 11 },     // Kathmandu
   { center: [83.99, 28.21], zoom: 11 },     // Pokhara
-  { center: [86.92, 27.99], zoom: 12 },     // Lukla
+  { center: [86.92, 27.99], zoom: 12 },     // Everest
 ];
 
 document.addEventListener("keydown", async (e) => {
@@ -845,7 +847,7 @@ Supported shapes:
 
 Geometry collections are split into one feature per geometry (see [`setGeoJSON`](#setgeojsondata-promisevoid)).
 
-When you pass a parsed object to `setGeoJSON` directly, no fetch is needed — the data crosses the iframe boundary via `structuredClone`. Empirically, this scales to ~50k point features; if you need more, host a file and pass its URL via the `geojson` option or via a URL parameter.
+When you pass a parsed object to `setGeoJSON` directly, no fetch is needed — the data crosses the iframe boundary via `structuredClone`. Empirically, this scales to ~50k point features; if you need more, host a file (up to 25 MB) and pass its URL via the `geojson` option or via a URL parameter.
 
 ---
 
@@ -912,6 +914,10 @@ type MapProjection = "mercator" | "globe";
 interface EmbedOptions {
   element: string | HTMLElement;
   geojson?: string;
+  /** Built-in story name or story document URL. */
+  story?: string;
+  /** Initial chapter: index or id. */
+  chapter?: number | string;
   center?: LngLat;
   zoom?: number;
   theme?: MapTheme;
@@ -944,11 +950,75 @@ interface FitBoundsArgs {
   maxZoom?: number;
 }
 
+type GeoJSONInput = string | object; // FeatureCollection, Feature or geometry; or its JSON text
+
 interface AddLayerArgs {
   id: string;
-  data: string | object;          // FeatureCollection | Feature
+  data: GeoJSONInput;
   name?: string;
   paint?: Record<string, unknown>;
+}
+interface LayerInfo {
+  id: string;
+  name: string;
+  origin: string;
+  featureCount: number;
+  visible: boolean;
+}
+
+/** Give `tiles`, or `url` with `coordinates`, or `cog`. */
+interface AddImageryArgs {
+  id: string;
+  name?: string;
+  tiles?: string[];
+  tileSize?: number;
+  minzoom?: number;
+  maxzoom?: number;
+  /** [west, south, east, north] */
+  bounds?: [number, number, number, number];
+  url?: string;
+  /** Corners TL, TR, BR, BL. */
+  coordinates?: [LngLat, LngLat, LngLat, LngLat];
+  cog?: string;
+  opacity?: number;
+  visible?: boolean;
+  attribution?: string;
+  time?: { format: "date" | "datetime" | "month"; default: string; stepMinutes?: number };
+}
+interface ImageryInfo {
+  id: string;
+  name: string;
+  origin: string;
+  visible: boolean;
+  opacity: number;
+}
+
+interface SetTimeArgs {
+  enabled?: boolean;
+  start?: string | number | null;
+  end?: string | number | null;
+  current?: string | number;
+  playing?: boolean;
+  /** Seconds for one full pass. */
+  duration?: number;
+  /** Sliding window in ms; null = cumulative. */
+  window?: number | null;
+  loop?: boolean;
+  timeZone?: string | null;
+  follow?: { layer: string; zoom?: number; pitch?: number; bearing?: number | "track"; maxViewSpeed?: number } | null;
+  captions?: { time: string | number; text: string }[];
+}
+interface SetCompareArgs {
+  enabled?: boolean;
+  left?: string | string[];
+  leftLabel?: string;
+  rightLabel?: string;
+  /** 0–1 of the map width. */
+  position?: number;
+}
+interface StoryInfo {
+  title: string;
+  chapters: { id: string; title: string }[];
 }
 
 type EmbedEvent =
@@ -958,7 +1028,8 @@ type EmbedEvent =
   | "click"
   | "theme:change"
   | "projection:change"
-  | "error";
+  | "error"
+  | "story:chapter";
 
 interface EmbedInstance {
   iframe: HTMLIFrameElement;
@@ -972,15 +1043,26 @@ interface EmbedInstance {
   setTheme(theme: MapTheme): Promise<void>;
   setProjection(projection: MapProjection): Promise<void>;
 
-  setGeoJSON(data: string | object): Promise<void>;
+  setGeoJSON(data: GeoJSONInput): Promise<void>;
   addLayer(spec: AddLayerArgs): Promise<void>;
   removeLayer(id: string): Promise<void>;
   clearLayers(): Promise<void>;
+  listLayers(): Promise<LayerInfo[]>;
+  setLayerVisibility(id: string, visible: boolean): Promise<void>;
 
   getCenter(): Promise<LngLat>;
   getZoom(): Promise<number>;
   getBearing(): Promise<number>;
   getBounds(): Promise<Bounds>;
+
+  addImagery(spec: AddImageryArgs): Promise<void>;
+  removeImagery(id: string): Promise<void>;
+  listImagery(): Promise<ImageryInfo[]>;
+  setTerrain(enabled: boolean, opts?: { exaggeration?: number; hillshade?: boolean }): Promise<void>;
+  setTime(opts: SetTimeArgs): Promise<void>;
+  setCompare(opts: SetCompareArgs): Promise<void>;
+  loadStory(url: string, chapter?: number | string): Promise<StoryInfo>;
+  setStoryChapter(chapter: number | string): Promise<void>;
 
   on(event: EmbedEvent, cb: (payload: unknown) => void): () => void;
   off(event: EmbedEvent, cb: (payload: unknown) => void): void;
@@ -998,8 +1080,8 @@ declare global {
 ## Browser Support
 
 - Modern evergreen browsers: Chrome, Firefox, Safari, Edge.
-- Requires: `postMessage`, `Promise`, `URLSearchParams`, `crypto.randomUUID` (falls back to a deterministic v4 generator on older browsers).
-- Mobile Safari and Chrome on Android are supported. The `globe` projection requires WebGL2; on devices without WebGL2 the projection falls back to `mercator`.
+- Requires: `postMessage`, `Promise`, `URLSearchParams`, `crypto.randomUUID` (older browsers get ids from `Math.random`).
+- Mobile Safari and Chrome on Android are supported. The map needs WebGL 2; without it nothing is drawn and the `error` event has code `load_failed`.
 - The iframe enables `allow="geolocation; clipboard-write"` and `allowfullscreen`.
 
 ---
@@ -1008,7 +1090,7 @@ declare global {
 
 ### Embed URL parameters (also accepted directly on `https://geojson.app/?embed=1&...`)
 
-`embed`, `center`, `zoom`, `theme`, `projection`, `geojson`, `interactive`, `chrome`, `attribution`, `controls` _(deprecated)_.
+`embed`, `center`, `zoom`, `theme`, `projection`, `geojson`, `story`, `chapter`, `interactive`, `chrome`, `attribution`, `controls` _(deprecated)_. Without `embed`, only `geojson`, `story` and `chapter` are read.
 
 ### postMessage protocol version
 
