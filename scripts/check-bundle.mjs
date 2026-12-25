@@ -51,7 +51,10 @@ const workers = fs.readdirSync(vendor, { recursive: true }).filter((f) => f.ends
 const workerKb = sum(workers.map((f) => path.join('vendor', f)));
 console.log(`fetched up front (UI + MapLibre preloads): ${shellKb.toFixed(1)} kB in ${shell.size} files`);
 console.log(`initial load (map ready): ${readyKb.toFixed(1)} kB gzipped in ${mapReady.size} files, budget ${budgetKb} kB`);
-if (!runtimeChunk) console.warn('::warning::no map-runtime chunk found — did the map stop being code-split?');
+if (!runtimeChunk) {
+  console.error('::error::no map-runtime chunk found: something the page shell imports pulls in the map, so nothing shows until all of it has loaded');
+  process.exit(1);
+}
 if (readyKb > budgetKb) {
   console.error(`::error::initial load ${readyKb.toFixed(1)} kB exceeds the ${budgetKb} kB budget — lazy-load the new code (see docs/architecture.md, "Performance")`);
   process.exitCode = 1;
