@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readableSearch, resolveStoryRef, storyRefFor } from './ref';
+import { builtInStory, readableSearch, resolveStoryRef, storyRefFor } from './ref';
 
 const SITE = 'https://geojson.app';
 
@@ -19,6 +19,13 @@ describe('story refs', () => {
     expect(storyRefFor(`${SITE}/stories/x/other.json`, SITE)).toBe('/stories/x/other.json');
     expect(storyRefFor(`${SITE}/stories/x/story.json?v=2`, SITE)).toBe('/stories/x/story.json?v=2');
     expect(storyRefFor('https://example.org/s/story.json', SITE)).toBe('https://example.org/s/story.json');
+  });
+
+  it('names built-in stories only', () => {
+    expect(builtInStory(`${SITE}/stories/bhotekoshi-2026/story.json`, SITE)).toBe('bhotekoshi-2026');
+    for (const doc of [`${SITE}/stories/x/other.json`, 'https://example.org/stories/private/story.json?sig=1', null]) {
+      expect(builtInStory(doc, SITE)).toBeNull();
+    }
   });
 
   it('round-trips', () => {

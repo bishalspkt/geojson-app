@@ -14,10 +14,18 @@ photon.komoot.io       Komoot             ← place search API (third-party)
 - `main` is production. Pushing to `main` triggers a Pages build; the CI workflow (`.github/workflows/ci.yml`) runs the same `lint → test → build` gates on every push/PR, so a red CI means don't expect the deploy to be healthy.
 - Build command `npm run build` produces `dist/` containing the SPA, `dist/embed.js` (the SDK served at `https://geojson.app/embed.js`), and `dist/vendor/maplibre-gl@<version>/` (MapLibre served unbundled so its worker shares code with the main thread). Node version: `.nvmrc` (24; ≥ 22.12 required).
 - Build-time environment variables (Pages project settings):
-  - `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` — PostHog project token. Omit and analytics is disabled (the app opts out of capture entirely; local dev and forks run clean).
+  - `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` — PostHog project token. Omit it and PostHog never loads.
   - `VITE_PUBLIC_POSTHOG_HOST` — PostHog API host.
   - `VITE_PUBLIC_GA_ID` — optional Google Analytics id; production defaults to the existing property. GA loads at idle and never inside embeds.
 - No secrets ship to the client beyond these public tokens. Never add a variable with a private key to the Pages build.
+
+### What analytics receives
+
+Everything is set in [`src/lib/analytics.ts`](../src/lib/analytics.ts), not in the PostHog or Google Analytics dashboards: PostHog's project settings are not fetched, so switching on session replay, autocapture, heatmaps or surveys there has no effect.
+
+- **PostHog**, in the app and in embeds: page views and page leaves, web vitals (from the bundled observers, without the elements involved), the explicit `track()` events, and what PostHog adds to every event (browser, device type, screen size, language, time zone, a random visitor id; like any server it also sees the IP address). URLs are cut to origin and path, and to the origin alone for other sites, so in an embed it learns which site hosts the map, not which page. No query string, document title or `utm_*` parameters.
+- **Google Analytics**, main app only: one page view per load, with the address cut to origin and path and a fixed title. It is then switched off for the rest of the visit, because "enhanced measurement" reports clicked links, forms and full addresses by itself.
+- **Never sent**: file contents, file, feature, dataset and story names, search text, exact coordinates.
 
 ## Tiles (Worker + R2)
 

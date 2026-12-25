@@ -61,7 +61,7 @@ The architecture, layer model, and invariants: [docs/architecture.md](docs/archi
 - **TypeScript**: strict; avoid `any` (the style resolver's MapLibre expression builders are the one sanctioned exception, kept behind eslint-disable lines).
 - **Formatting**: match the file you're in; 2-space indent, single quotes in new modules.
 - **Styling**: Tailwind utility classes inline with the semantic theme tokens (`glass`, `text-muted-foreground`, `bg-hover`, `eyebrow`; see docs/styling.md) so light and dark chrome both work; primitives in `src/components/ui`. No raw greys or `bg-white/…` in app chrome.
-- **Analytics**: `track('<noun>_<verb>', …)` (`src/lib/analytics.ts`) from UI code only; include `map_center_lat/lng` where relevant. Never in `core/`.
+- **Analytics**: `track('<noun>_<verb>', …)` (`src/lib/analytics.ts`) from UI code only, never in `core/`. Properties describe the action, never the visitor's data: no file, feature, dataset or story names, search text, URLs or exact coordinates. Where the location matters, spread `mapRegion(center)` (whole degrees).
 - **Docs**: user-visible or SDK-visible changes update the matching doc in the same PR (`docs/developers-api.md` for SDK, README for app features).
 
 ## Public contracts (be careful)

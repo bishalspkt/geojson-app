@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import { RichText } from './rich-text';
 import { Chart } from './charts';
 import { FEATURED_STORIES } from './featured';
-import { readableSearch, storyRefFor } from '@/stories/ref';
+import { builtInStory, readableSearch, storyRefFor } from '@/stories/ref';
 
 /**
  * Keep `?story=…&chapter=…` in the address bar so any chapter can be shared
@@ -221,7 +221,9 @@ export default function StoryPanel() {
   const chapter = story?.chapters[index];
   useShareableUrl(story ? storyUrl : null, chapter?.id ?? null, !embed.enabled);
   useEffect(() => {
-    if (story && chapter) track('story_chapter_viewed', { story: story.title, chapter: chapter.id, index });
+    if (!story || !chapter) return;
+    const slug = builtInStory(useStoryStore.getState().url, window.location.origin);
+    track('story_chapter_viewed', { story: slug ?? 'external', chapter: slug && chapter.id, index });
   }, [story, chapter, index]);
 
   // Back to the top of the reader on chapter change.
