@@ -53,7 +53,10 @@ function bodyOf(request: Request): string {
 /** Serve the build as geojson.app and collect what is sent to PostHog. */
 async function serve(page: Page) {
   const sent: { url: string; body: string }[] = [];
-  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
+    Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => undefined }); // names HeadlessChrome on CI
+  });
   await page.route('https://geojson.app/**', (route) => {
     const { pathname } = new URL(route.request().url());
     return route.fulfill({ path: path.join(dist, pathname === '/' ? 'index.html' : pathname) });
