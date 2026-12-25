@@ -231,6 +231,13 @@ describe('imagery, terrain, time and compare commands', () => {
     await executeCommand('setTime', { captions: [] });
     expect(texts()).toEqual([]);
 
+    // Captions belong to their range: the same one keeps them, another one drops them.
+    await executeCommand('setTime', { captions });
+    await executeCommand('setTime', { start: '2024-01-01', end: '2024-02-01', playing: false });
+    expect(texts()).toEqual(['Peak']);
+    await executeCommand('setTime', { start: '2024-01-01', end: '2024-06-01' });
+    expect(texts()).toEqual([]);
+
     await executeCommand('setTime', { captions });
     await executeCommand('setTime', { enabled: false });
     await executeCommand('setTime', { enabled: true });

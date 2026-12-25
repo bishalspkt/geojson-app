@@ -93,6 +93,11 @@ describe('sanitizeExternalLayerId', () => {
     expect(externalLayerId('L1')).toBe('L1');
   });
 
+  it('accepts half a surrogate pair (a truncated emoji)', () => {
+    expect(sanitizeExternalLayerId('trip \ud83d')).toBe('sdk-trip%20%EF%BF%BD');
+    expect(sanitizeExternalLayerId('🚲')).toBe('sdk-%F0%9F%9A%B2');
+  });
+
   it('can never produce the reserved primary layer id', () => {
     // PRIMARY_LAYER_ID is 'sdk:primary'; ':' is not in the sanitizer's output alphabet.
     expect(sanitizeExternalLayerId('primary')).toBe('sdk-primary');

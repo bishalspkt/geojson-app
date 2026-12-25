@@ -5,6 +5,9 @@ import type { EmbedOptions } from './sdk';
 
 const DEFAULT_ORIGIN = 'https://geojson.app';
 
+/** The app's own data and stories: hosts have always been able to use them by path. */
+const APP_PATH = /^\/(samples|stories)\//;
+
 /** Origin of a script that is served as `…/embed.js`, else null. */
 function embedScriptOrigin(src: string): string | null {
   try {
@@ -17,18 +20,19 @@ function embedScriptOrigin(src: string): string | null {
 
 /**
  * Where the SDK was loaded from, which is where its iframes live.
- * `currentSrc` is the running script (classic scripts, async included). Other
- * vendors ship an `embed.js` too, so the page's script tags are only searched
- * when the browser doesn't say which one is running (module scripts).
+ * `currentSrc` is the running script (classic scripts, async included). The
+ * browser doesn't name a running module, so then the page's module scripts are
+ * searched. Only those: other vendors ship a classic `embed.js` too.
  */
-export function pickOrigin(currentSrc: string | null | undefined, scriptSrcs: string[]): string {
+export function pickOrigin(currentSrc: string | null | undefined, moduleSrcs: string[]): string {
   if (currentSrc) return embedScriptOrigin(currentSrc) ?? DEFAULT_ORIGIN;
-  const origins = scriptSrcs.map(embedScriptOrigin).filter((o) => o !== null);
+  const origins = moduleSrcs.map(embedScriptOrigin).filter((o) => o !== null);
   return origins.includes(DEFAULT_ORIGIN) ? DEFAULT_ORIGIN : (origins.pop() ?? DEFAULT_ORIGIN);
 }
 
 /** The iframe lives on another origin, so relative URLs have to be resolved on the host page. */
 function resolveOnHost(url: string, hostUrl: string): string {
+  if (typeof url !== 'string' || APP_PATH.test(url)) return url; // a URL object, or nothing at all: the app answers for it
   try {
     return new URL(url, hostUrl).href;
   } catch {
@@ -37,11 +41,11 @@ function resolveOnHost(url: string, hostUrl: string): string {
 }
 
 /**
- * Built-in stories go by name or by their `/stories/…` path on geojson.app
- * (the app's Embed panel has handed out both); anything else is the host's.
+ * Built-in stories go by name or by their `/stories/…` path (the app's Embed
+ * panel has handed out both); anything else is the host's.
  */
 export function resolveStoryOnHost(ref: string, hostUrl: string): string {
-  return isStorySlug(ref) || ref.startsWith('/stories/') ? ref : resolveOnHost(ref, hostUrl);
+  return typeof ref === 'string' && isStorySlug(ref) ? ref : resolveOnHost(ref, hostUrl);
 }
 
 export function buildEmbedUrl(options: EmbedOptions, origin: string, hostUrl: string): string {

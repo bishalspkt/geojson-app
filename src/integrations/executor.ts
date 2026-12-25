@@ -381,7 +381,9 @@ export async function executeCommand(method: CommandName, args: unknown): Promis
       }
       if (release) releaseExtent();
       // enable() starts a fresh timeline; one that is already on keeps what this call leaves out.
-      if (time.enabled) time.configure(opts);
+      // Captions belong to a range, though: a new one drops those of the last.
+      const newRange = opts.extent && (opts.extent[0] !== time.extent?.[0] || opts.extent[1] !== time.extent[1]);
+      if (time.enabled) time.configure(newRange ? { captions: [], ...opts } : opts);
       else time.enable(opts);
       if (typeof a.playing === 'boolean') {
         if (a.playing) useTimeStore.getState().play();

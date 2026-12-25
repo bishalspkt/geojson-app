@@ -114,6 +114,7 @@ function buildLayer(data: GeoJsonInput, opts: AddLayerOptions): DataLayer {
     const identified = identify(f, `${id}/${seq++}`);
     // `id` is the app's now; the data's own id leaves the app again through externalFeature().
     if (typeof f.id === 'string' || typeof f.id === 'number') identified.properties._sourceId = f.id;
+    else delete identified.properties._sourceId; // the data's own property of that name is not an id
     return identified;
   });
   return {

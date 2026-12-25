@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildEmbedUrl, pickOrigin } from './embed-url';
+import { buildEmbedUrl, pickOrigin, resolveStoryOnHost } from './embed-url';
 
 const SDK = 'https://geojson.app/embed.js';
 const INSTAGRAM = 'https://www.instagram.com/embed.js';
@@ -12,6 +12,7 @@ describe('pickOrigin', () => {
 
   it('uses the default origin when the SDK runs from a bundle', () => {
     expect(pickOrigin('https://host.example/assets/app.js', [INSTAGRAM])).toBe('https://geojson.app');
+    expect(pickOrigin(null, ['https://host.example/assets/app.js'])).toBe('https://geojson.app');
   });
 
   it('without a current script, prefers geojson.app over other embed.js files', () => {
@@ -39,6 +40,18 @@ describe('buildEmbedUrl', () => {
     const url = 'https://assets.example/a/b.geojson?token=x&y=1#frag';
     expect(geojsonParam(url)).toBe(url);
     expect(geojsonParam('/data.geojson', 'about:blank')).toBe('/data.geojson');
+  });
+
+  it("keeps paths to the app's own files, which hosts have always been able to use", () => {
+    expect(geojsonParam('/samples/cities.geojson')).toBe('/samples/cities.geojson');
+    expect(geojsonParam('/stories/bhotekoshi-2026/data/river.geojson')).toBe('/stories/bhotekoshi-2026/data/river.geojson');
+  });
+
+  it('takes URL objects, as before', () => {
+    const url = new URL('https://cdn.example/story.json') as unknown as string;
+    const params = new URL(buildEmbedUrl({ element: '#map', geojson: url, story: url }, 'https://geojson.app', 'https://host.example/')).searchParams;
+    expect([params.get('geojson'), params.get('story')]).toEqual(['https://cdn.example/story.json', 'https://cdn.example/story.json']);
+    expect(resolveStoryOnHost(undefined as unknown as string, 'https://host.example/')).toBeUndefined();
   });
 
   it('leaves built-in stories alone and resolves other relative story URLs against the host page', () => {

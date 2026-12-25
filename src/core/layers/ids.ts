@@ -146,7 +146,8 @@ const EXTERNAL_PREFIX = 'sdk-';
  * replacing, keeps different ids different; [A-Za-z0-9_-] stay as they are.
  */
 export function sanitizeExternalLayerId(raw: string): LayerId {
-  return EXTERNAL_PREFIX + encodeURIComponent(raw);
+  // Half a surrogate pair (a truncated emoji) would make encodeURIComponent throw.
+  return EXTERNAL_PREFIX + encodeURIComponent(raw.replace(/[\uD800-\uDFFF]/gu, '\uFFFD'));
 }
 
 /** The caller's id behind a LayerId minted by `sanitizeExternalLayerId`; other ids are returned as they are. */

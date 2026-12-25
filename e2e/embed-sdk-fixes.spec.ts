@@ -7,7 +7,7 @@ const CORS = { 'access-control-allow-origin': '*' };
 type Call = (...args: unknown[]) => Promise<unknown>;
 interface Host {
   GeoJSONApp(action: 'create', opts: unknown): { iframe: HTMLIFrameElement; destroy(): void } & Record<
-    'ready' | 'flyTo' | 'jumpTo' | 'getZoom' | 'addLayer' | 'listLayers',
+    'ready' | 'flyTo' | 'jumpTo' | 'getZoom' | 'addLayer' | 'listLayers' | 'loadStory',
     Call
   > & { on(event: string, cb: (payload: never) => void): void };
 }
@@ -71,6 +71,49 @@ test('destroy() rejects commands that were still waiting for the map', async ({ 
   expect(outcome).toEqual(['destroyed', 'destroyed', 'destroyed']);
 });
 
+test('destroy() does not log errors for commands nobody waited for', async ({ page, baseURL }) => {
+  // Browsers only report rejections from another site's script when it is loaded with CORS, as production allows.
+  await page.route(`${baseURL}/embed.js`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), ...CORS } });
+  });
+  await openHost(page, baseURL, `<script src="${baseURL}/embed.js" crossorigin></script>`);
+  const uncaught = await page.evaluate(async () => {
+    const seen: string[] = [];
+    window.addEventListener('unhandledrejection', (e) => seen.push(String(e.reason)));
+    const { GeoJSONApp } = window as unknown as Host;
+    const early = GeoJSONApp('create', { element: '#map' });
+    void early.flyTo({ zoom: 4 });
+    early.destroy(); // before the map is ready
+    const late = GeoJSONApp('create', { element: '#map' });
+    await late.ready();
+    void late.flyTo({ zoom: 4 });
+    late.destroy(); // with a command on its way
+    await new Promise((r) => setTimeout(r, 100));
+    return seen;
+  });
+  expect(uncaught).toEqual([]);
+});
+
+test('loadStory() resolves its URL against the host page', async ({ page, baseURL }) => {
+  const story = {
+    version: 1,
+    title: 'Host story',
+    layers: [{ id: 'area', type: 'geojson', name: 'Area', url: 'area.geojson' }],
+    chapters: [{ id: 'one', title: 'One', body: '', camera: { center: [0, 0], zoom: 3 }, layers: ['area'] }],
+  };
+  await page.route('https://host.example/blog/trip/story.json', (route) => route.fulfill({ json: story, headers: CORS }));
+  await page.route('https://host.example/blog/trip/area.geojson', (route) => route.fulfill({ json: SQUARE, headers: CORS }));
+  await openHost(page, baseURL);
+  const outcome = await page.evaluate(async () => {
+    const map = (window as unknown as Host).GeoJSONApp('create', { element: '#map' });
+    await map.ready();
+    const missing = await map.loadStory(undefined).then(() => 'resolved', () => 'rejected');
+    return [missing, await map.loadStory('trip/story.json')];
+  });
+  expect(outcome).toEqual(['rejected', expect.objectContaining({ title: 'Host story' })]);
+});
+
 test('width and height options size the iframe; without them it fills its container', async ({ page, baseURL }) => {
   await openHost(page, baseURL);
   const size = () =>
@@ -102,6 +145,12 @@ test('width and height options size the iframe; without them it fills its contai
   // Not CSS lengths, so the default stays.
   await create({ width: 400, height: 300 });
   expect(await size()).toEqual([900, 600]);
+
+  // `auto` means the default too, and a sized container is never exceeded (it would crop the map).
+  await create({ width: 'auto', height: 'auto' });
+  expect(await size()).toEqual([900, 600]);
+  await create({ height: '500px' }, 'width:900px;height:300px;overflow:hidden');
+  expect(await size()).toEqual([900, 300]);
 
   await create({});
   expect(await size()).toEqual([900, 600]);

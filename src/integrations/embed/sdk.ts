@@ -123,7 +123,7 @@ export type EmbedInstance = {
 
 const ORIGIN = pickOrigin(
   (document.currentScript as HTMLScriptElement | null)?.src,
-  Array.from(document.getElementsByTagName('script'), (s) => s.src),
+  Array.from(document.querySelectorAll<HTMLScriptElement>('script[type=module]'), (s) => s.src),
 );
 
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -146,16 +146,18 @@ function resolveElement(el: string | HTMLElement): HTMLElement | null {
 
 // ---------- Per-iframe controller ----------
 
+/** A command without an answer yet, sent or still waiting for the map. */
 interface Pending {
+  promise: Promise<unknown>;
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 function createController(iframe: HTMLIFrameElement, expectedOrigin: string) {
   const pending = new Map<string, Pending>();
   const listeners = new Map<EmbedEventName, Set<(payload: unknown) => void>>();
-  const preReadyQueue: { run: () => void; reject: (err: Error) => void }[] = [];
+  const preReadyQueue: (() => void)[] = [];
   let isReady = false;
   let destroyed = false;
 
@@ -197,8 +199,7 @@ function createController(iframe: HTMLIFrameElement, expectedOrigin: string) {
       if (name === 'load' && !isReady) {
         isReady = true;
         readyResolve();
-        const queued = preReadyQueue.splice(0);
-        for (const { run } of queued) run();
+        for (const send of preReadyQueue.splice(0)) send();
       }
       const set = listeners.get(name);
       if (set) {
@@ -220,46 +221,37 @@ function createController(iframe: HTMLIFrameElement, expectedOrigin: string) {
       return Promise.reject(makeEmbedError('destroyed', 'Embed instance has been destroyed'));
     }
 
-    const dispatch = (): Promise<T> => {
+    const id = uuid();
+    const entry = {} as Pending;
+    const promise = new Promise<T>((resolve, reject) => {
+      entry.resolve = (v) => resolve(v as T);
+      entry.reject = reject;
+    });
+    entry.promise = promise;
+    pending.set(id, entry);
+
+    const fail = (code: string, message: string) => {
+      clearTimeout(entry.timer);
+      pending.delete(id);
+      entry.reject(makeEmbedError(code, message));
+    };
+    const send = () => {
       const target = iframe.contentWindow;
-      if (!target) {
-        return Promise.reject(makeEmbedError('detached', 'iframe is detached'));
+      if (!target) return fail('detached', 'iframe is detached');
+      entry.timer = setTimeout(() => fail('timeout', `${method} timed out after ${timeoutMs}ms`), timeoutMs);
+      const cmd: ProtocolCommand = { source: PROTOCOL_SOURCE, v: PROTOCOL_VERSION, id, method, args };
+      try {
+        target.postMessage(cmd, expectedOrigin === '*' ? '*' : expectedOrigin);
+      } catch (err) {
+        fail('postmessage_failed', err instanceof Error ? err.message : String(err));
       }
-      return new Promise<T>((resolve, reject) => {
-        const id = uuid();
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          reject(makeEmbedError('timeout', `${method} timed out after ${timeoutMs}ms`));
-        }, timeoutMs);
-        pending.set(id, {
-          resolve: (v) => resolve(v as T),
-          reject,
-          timer,
-        });
-        const cmd: ProtocolCommand = {
-          source: PROTOCOL_SOURCE,
-          v: PROTOCOL_VERSION,
-          id,
-          method,
-          args,
-        };
-        try {
-          target.postMessage(cmd, expectedOrigin === '*' ? '*' : expectedOrigin);
-        } catch (err) {
-          clearTimeout(timer);
-          pending.delete(id);
-          reject(makeEmbedError('postmessage_failed', err instanceof Error ? err.message : String(err)));
-        }
-      });
     };
 
-    if (isReady) return dispatch();
-
-    // Buffer commands issued before the map fires `load`. Their timeout starts
+    // Commands issued before the map fires `load` wait for it. Their timeout starts
     // when they are sent: a lazy iframe may not load until it is scrolled to.
-    return new Promise<T>((resolve, reject) => {
-      preReadyQueue.push({ run: () => dispatch().then(resolve, reject), reject });
-    });
+    if (isReady) send();
+    else preReadyQueue.push(send);
+    return promise;
   }
 
   function on(event: EmbedEventName, cb: (payload: unknown) => void): () => void {
@@ -280,8 +272,11 @@ function createController(iframe: HTMLIFrameElement, expectedOrigin: string) {
     if (destroyed) return;
     destroyed = true;
     window.removeEventListener('message', onMessage);
-    for (const entry of pending.values()) clearTimeout(entry.timer);
-    for (const { reject } of [...pending.values(), ...preReadyQueue.splice(0)]) {
+    preReadyQueue.length = 0;
+    for (const { promise, reject, timer } of pending.values()) {
+      clearTimeout(timer);
+      // The host removed the map itself, so commands it didn't wait for are not "Uncaught" errors.
+      promise.catch(() => {});
       reject(makeEmbedError('destroyed', 'Embed instance has been destroyed'));
     }
     pending.clear();
@@ -315,8 +310,11 @@ function createEmbed(options: EmbedOptions): EmbedInstance {
   iframe.style.width = '100%';
   iframe.style.height = '100%';
   // Set separately: a value CSS rejects (a number, no unit) then leaves the default.
-  if (options.width) iframe.style.width = options.width;
-  if (options.height) iframe.style.height = options.height;
+  // `auto` would be the browser's 300×150 for iframes; it means "fill the container" here.
+  if (options.width && options.width !== 'auto') iframe.style.width = options.width;
+  if (options.height && options.height !== 'auto') iframe.style.height = options.height;
+  // Never larger than a container that has a size of its own: it would be cropped.
+  iframe.style.maxWidth = iframe.style.maxHeight = '100%';
   iframe.style.border = 'none';
   iframe.style.display = 'block';
   iframe.setAttribute('allowfullscreen', '');
@@ -340,39 +338,39 @@ function createEmbed(options: EmbedOptions): EmbedInstance {
     },
     ready: () => controller.ready(),
 
-    flyTo: (args) => controller.call('flyTo', args).then(() => undefined),
-    jumpTo: (args) => controller.call('jumpTo', args).then(() => undefined),
+    flyTo: (args) => controller.call<void>('flyTo', args),
+    jumpTo: (args) => controller.call<void>('jumpTo', args),
     fitBounds: (bounds, opts) =>
-      controller.call('fitBounds', { bounds, ...(opts ?? {}) }).then(() => undefined),
+      controller.call<void>('fitBounds', { bounds, ...(opts ?? {}) }),
 
-    setTheme: (theme) => controller.call('setTheme', { theme }).then(() => undefined),
+    setTheme: (theme) => controller.call<void>('setTheme', { theme }),
     setProjection: (projection) =>
-      controller.call('setProjection', { projection }).then(() => undefined),
+      controller.call<void>('setProjection', { projection }),
 
-    setGeoJSON: (data) => controller.call('setGeoJSON', { data }).then(() => undefined),
-    addLayer: (spec) => controller.call('addLayer', spec).then(() => undefined),
-    removeLayer: (id) => controller.call('removeLayer', { id }).then(() => undefined),
-    clearLayers: () => controller.call('clearLayers').then(() => undefined),
+    setGeoJSON: (data) => controller.call<void>('setGeoJSON', { data }),
+    addLayer: (spec) => controller.call<void>('addLayer', spec),
+    removeLayer: (id) => controller.call<void>('removeLayer', { id }),
+    clearLayers: () => controller.call<void>('clearLayers'),
     listLayers: () => controller.call<LayerInfo[]>('listLayers'),
     setLayerVisibility: (id, visible) =>
-      controller.call('setLayerVisibility', { id, visible }).then(() => undefined),
+      controller.call<void>('setLayerVisibility', { id, visible }),
 
     getCenter: () => controller.call<LngLat>('getCenter'),
     getZoom: () => controller.call<number>('getZoom'),
     getBearing: () => controller.call<number>('getBearing'),
     getBounds: () => controller.call<Bounds>('getBounds'),
 
-    addImagery: (spec) => controller.call('addImagery', spec).then(() => undefined),
-    removeImagery: (id) => controller.call('removeImagery', { id }).then(() => undefined),
+    addImagery: (spec) => controller.call<void>('addImagery', spec),
+    removeImagery: (id) => controller.call<void>('removeImagery', { id }),
     listImagery: () => controller.call<ImageryInfo[]>('listImagery'),
     setTerrain: (enabled, opts) =>
-      controller.call('setTerrain', { enabled, ...(opts ?? {}) }).then(() => undefined),
-    setTime: (opts) => controller.call('setTime', opts).then(() => undefined),
-    setCompare: (opts) => controller.call('setCompare', opts).then(() => undefined),
+      controller.call<void>('setTerrain', { enabled, ...(opts ?? {}) }),
+    setTime: (opts) => controller.call<void>('setTime', opts),
+    setCompare: (opts) => controller.call<void>('setCompare', opts),
     // Stories fetch several layers — allow longer than the default timeout.
     loadStory: (url, chapter) =>
       controller.call<StoryInfo>('loadStory', { url: resolveStoryOnHost(url, document.baseURI), chapter }, 60_000),
-    setStoryChapter: (chapter) => controller.call('setStoryChapter', { chapter }).then(() => undefined),
+    setStoryChapter: (chapter) => controller.call<void>('setStoryChapter', { chapter }),
 
     on: (event, cb) => controller.on(event, cb),
     off: (event, cb) => controller.off(event, cb),

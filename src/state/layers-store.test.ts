@@ -48,6 +48,12 @@ describe('addLayer', () => {
     expect(features[2].properties).not.toHaveProperty('_sourceId');
   });
 
+  it("does not take the data's own _sourceId property for an id", () => {
+    const id = useLayersStore.getState().addLayer({ type: 'Feature', properties: { _sourceId: 'theirs', name: 'A' }, geometry: { type: 'Point', coordinates: [0, 0] } });
+    const [feature] = useLayersStore.getState().layers.find((l) => l.id === id)!.features;
+    expect(feature.properties).toEqual({ _fid: feature.id, name: 'A' });
+  });
+
   it('accepts a single Feature and a Feature[]', () => {
     const store = useLayersStore.getState();
     store.addLayer(point('solo'));

@@ -153,7 +153,7 @@ Creates a map instance inside `options.element` and returns an `EmbedInstance`.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `element` | `string \| HTMLElement` | **required** | CSS selector or DOM node to mount into. |
-| `geojson` | `string` | — | URL to a GeoJSON file (`Feature` or `FeatureCollection`). Auto-loaded after init. Relative URLs resolve against your page. The file needs a [CORS header](#geojson-sources--cors), also on your own site. |
+| `geojson` | `string` | — | URL to a GeoJSON file (`Feature` or `FeatureCollection`). Auto-loaded after init. Relative URLs resolve against your page, except `/samples/…` and `/stories/…`, which are geojson.app's own folders. The file needs a [CORS header](#geojson-sources--cors), also on your own site. |
 | `story` | `string` | — | A [story](stories.md) to open after init: a built-in story's name (`"bhotekoshi-2026"`) or a story document URL. Relative URLs resolve against your page, except `/stories/…`, which is geojson.app's own story folder. |
 | `chapter` | `number \| string` | `0` | Initial story chapter (index or chapter id). |
 | `center` | `[lng, lat]` | `[105, -5]` | Initial map center. Ignored, with a console warning, if `lat` is outside ±90 (usually the two are swapped). |
@@ -164,8 +164,8 @@ Creates a map instance inside `options.element` and returns an `EmbedInstance`.
 | `chrome` | `"full" \| "minimal" \| "none"` | `"minimal"` (embed) | UI to show. See [Chrome & Attribution](#chrome--attribution). |
 | `attribution` | `"visible" \| "compact"` | `"visible"` (or `"compact"` when `chrome: "none"`) | Style of the OSM/Protomaps attribution. |
 | `controls` | `boolean` | `false` | **Deprecated.** `true` ≡ `chrome: "full"`. |
-| `width` | `string` | `"100%"` | CSS width for the iframe. |
-| `height` | `string` | `"100%"` | CSS height for the iframe. |
+| `width` | `string` | `"100%"` | CSS width for the iframe, at most that of its container. |
+| `height` | `string` | `"100%"` | CSS height for the iframe. A container with a height of its own is never exceeded. |
 
 ### Return value
 
@@ -517,7 +517,7 @@ await map.setTime({
 await map.setTime({ enabled: false });
 ```
 
-While the timeline is on, options you leave out keep their value, so `setTime({ playing: true })` is all a play button needs; `captions: []` removes the captions. `enabled: false` turns the timeline off and drops `follow` and `captions`, but keeps the `start`/`end` range for when you turn it on again. `start: null, end: null` (additive) releases the range, so that it follows the data again.
+While the timeline is on, options you leave out keep their value, so `setTime({ playing: true })` is all a play button needs; `captions: []` removes the captions, and so does a new `start`/`end` range without captions of its own. `enabled: false` turns the timeline off and drops `follow` and `captions`, but keeps the `start`/`end` range for when you turn it on again. `start: null, end: null` (additive) releases the range, so that it follows the data again.
 
 `follow.maxViewSpeed` (additive) slows the timeline while the tracked head would cross more than that fraction of the view per second. `captions` (additive) show short narration above the timeline as the playhead passes each time. Times accept ISO-8601 strings, `YYYY`, `YYYY-MM`, or epoch ms. Layers participate via time properties (`time`, `date`, `start`/`end`, … auto-detected) or per-vertex `coordTimes` on lines (animated tracks) — see [stories.md](stories.md#time-in-data-any-layer-not-just-stories).
 
@@ -820,13 +820,13 @@ sync(b, a);
 
 ## GeoJSON Sources & CORS
 
-The iframe fetches `options.geojson` and `setGeoJSON` URLs *client-side*. The hosting server must allow it:
+The iframe fetches the `geojson` option *client-side* (`setGeoJSON` takes the data itself, not a URL). The hosting server must allow it:
 
 ```
 Access-Control-Allow-Origin: *
 ```
 
-That includes files on your own site: the iframe runs on geojson.app, so `geojson: "/data.geojson"` is a cross-origin request to your server.
+That includes files on your own site: the iframe runs on geojson.app, so `geojson: "/data.geojson"` is a cross-origin request to your server. geojson.app is served over https, so the file must be too; only `http://localhost` is exempt, for development.
 
 For GitHub-hosted files, use the **raw** URL:
 
