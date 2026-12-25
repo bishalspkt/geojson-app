@@ -10,7 +10,7 @@ const tiffs = new Map();
 /** Cached GeoTIFF handle per URL; failed opens are evicted so they can be retried. */
 export function openTiff(url) {
   if (!tiffs.has(url)) {
-    const p = fromUrl(url, { blockSize: 65536, cacheSize: 4096, headers: { 'User-Agent': 'geojson.app-story-pipeline' } });
+    const p = fromUrl(url, { cacheSize: 4096, headers: { 'User-Agent': 'geojson.app-story-pipeline' } });
     p.catch(() => tiffs.delete(url));
     tiffs.set(url, p);
   }
