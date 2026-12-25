@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Eye, FileJson, MapPin, Minus, Pentagon, Plus, Ruler, Trash2, ZoomIn } from 'lucide-react';
+import { Eye, FileJson, MapPin, Plus, Ruler, Trash2, ZoomIn } from 'lucide-react';
 import { CONTEXT_MENU_EVENT, type MapContextMenuContext } from '@/core/events';
 import { contextMenuRegistry, ContextMenuItem } from '@/extensions/context-menu/registry';
 import { getFeatureDetails } from './feature-details';
+import { GEOMETRY_ICONS, GEOMETRY_LABELS } from './geometry-types';
 
 interface ContextMenuState {
   visible: boolean;
@@ -18,18 +19,6 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   'delete-feature': Trash2,
   'add-marker': Plus,
   'measure-distance': Ruler,
-};
-
-const GEOMETRY_LABELS: Record<string, string> = {
-  Point: 'Point', MultiPoint: 'MultiPoint',
-  LineString: 'Line', MultiLineString: 'MultiLine',
-  Polygon: 'Polygon', MultiPolygon: 'MultiPolygon',
-};
-
-const GEOMETRY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  Point: MapPin, MultiPoint: MapPin,
-  LineString: Minus, MultiLineString: Minus,
-  Polygon: Pentagon, MultiPolygon: Pentagon,
 };
 
 export default function ContextMenu() {

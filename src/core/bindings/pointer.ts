@@ -7,9 +7,6 @@ import { attachLayerInteractions, queryDataFeatures } from '../layers/interactio
 import type { MapTool } from '../tools';
 import type { EngineBinding } from './types';
 
-export { CONTEXT_MENU_EVENT } from '../events';
-export type { MapContextMenuContext } from '../events';
-
 export interface PointerBindingOptions {
   isEmbed: boolean;
   /** Dispatch right-click context-menu events. */

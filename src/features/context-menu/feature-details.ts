@@ -57,7 +57,6 @@ export interface FeatureDetails {
   name: string | null;
   geomType: string;
   detail: string | null;
-  numPoints: number;
 }
 
 export function getFeatureDetails(feature: Feature): FeatureDetails {
@@ -83,5 +82,5 @@ export function getFeatureDetails(feature: Feature): FeatureDetails {
     }
   }
 
-  return { name, geomType, detail, numPoints };
+  return { name, geomType, detail };
 }

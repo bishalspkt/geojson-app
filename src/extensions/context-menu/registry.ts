@@ -1,4 +1,4 @@
-import type { MapContextMenuContext } from '@/core/engine';
+import type { MapContextMenuContext } from '@/core/events';
 
 /** What a context-menu item receives: pure data, no framework handles. */
 export type ContextMenuContext = MapContextMenuContext;

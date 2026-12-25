@@ -160,10 +160,6 @@ export async function readDerived(name) {
   return JSON.parse(await fs.readFile(path.join(DERIVED_DIR, `${name}.json`), 'utf8'));
 }
 
-export async function readJSON(relPath) {
-  return JSON.parse(await fs.readFile(path.join(OUT_DIR, relPath), 'utf8'));
-}
-
 /** Osm element → GeoJSON Feature for `out geom` results (nodes and ways only). */
 export function osmToFeature(el, extraProps = {}) {
   const tags = el.tags ?? {};
@@ -195,8 +191,4 @@ function pickTags(tags) {
   const out = {};
   for (const k of KEEP_TAGS) if (tags[k] !== undefined) out[k.replace(/:/g, '_')] = tags[k];
   return out;
-}
-
-export function fmtInt(n) {
-  return Math.round(n).toLocaleString('en-US');
 }

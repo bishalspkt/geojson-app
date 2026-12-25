@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Check, Copy, MapPin, Minus, Pentagon } from 'lucide-react';
+import { Check, Copy, MapPin } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -12,18 +12,7 @@ import { useUiStore } from '@/state/ui-store';
 import { copyText } from '@/lib/clipboard';
 import { withoutInternalProperties } from '@/lib/external-feature';
 import { getFeatureDetails } from './feature-details';
-
-const GEOMETRY_LABELS: Record<string, string> = {
-  Point: 'Point', MultiPoint: 'MultiPoint',
-  LineString: 'Line', MultiLineString: 'MultiLine',
-  Polygon: 'Polygon', MultiPolygon: 'MultiPolygon',
-};
-
-const GEOMETRY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  Point: MapPin, MultiPoint: MapPin,
-  LineString: Minus, MultiLineString: Minus,
-  Polygon: Pentagon, MultiPolygon: Pentagon,
-};
+import { GEOMETRY_ICONS, GEOMETRY_LABELS } from './geometry-types';
 
 function stringifyValue(value: unknown): string {
   if (value === null) return 'null';

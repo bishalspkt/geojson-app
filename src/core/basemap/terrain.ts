@@ -1,6 +1,7 @@
 import type * as maplibregl from 'maplibre-gl';
-import type { MapSettings, MapTheme } from '@/types';
+import type { MapSettings } from '@/types';
 import { isAppLayerId, sysId } from '../layers/ids';
+import { isDarkTheme } from './theme';
 
 /**
  * Open elevation tiles (Mapzen/Tilezen "Terrarium" encoding on AWS Open Data):
@@ -14,8 +15,6 @@ export const TERRAIN_SOURCE = sysId('dem');
 const HILLSHADE_SOURCE = sysId('dem-hillshade');
 export const HILLSHADE_LAYER = sysId('hillshade');
 
-export const TERRAIN_LAYER_IDS = [HILLSHADE_LAYER];
-
 function demSource(): maplibregl.RasterDEMSourceSpecification {
   return {
     type: 'raster-dem',
@@ -26,8 +25,6 @@ function demSource(): maplibregl.RasterDEMSourceSpecification {
     attribution: TERRAIN_ATTRIBUTION,
   };
 }
-
-const isDarkTheme = (theme: MapTheme) => theme === 'dark' || theme === 'black';
 
 /**
  * Hillshade sits above land/water fills but beneath roads, boundaries and

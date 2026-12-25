@@ -1,5 +1,5 @@
 import type * as maplibregl from 'maplibre-gl';
-import { ImagerySource, LayerId, MAP_THEMES, MapProjection, MapTheme } from '@/types';
+import { ImagerySource, LayerId, MAP_PROJECTIONS, MAP_THEMES, MapProjection, MapTheme } from '@/types';
 import { getMap } from '@/state/map-store';
 import { useLayersStore } from '@/state/layers-store';
 import { useSettingsStore } from '@/state/settings-store';
@@ -26,7 +26,6 @@ import {
 
 export { PRIMARY_LAYER_ID };
 
-const VALID_PROJECTIONS: MapProjection[] = ['mercator', 'globe'];
 
 /** Caller-supplied custom-layer ids → internal layer ids (addLayer tracking). */
 const customLayers = new Map<string, LayerId>();
@@ -165,7 +164,7 @@ export async function executeCommand(method: CommandName, args: unknown): Promis
 
     case 'setProjection': {
       const projection = a.projection;
-      if (typeof projection !== 'string' || !VALID_PROJECTIONS.includes(projection as MapProjection)) {
+      if (typeof projection !== 'string' || !MAP_PROJECTIONS.includes(projection as MapProjection)) {
         throw new Error(`setProjection: invalid projection "${String(projection)}"`);
       }
       useSettingsStore.getState().setProjection(projection as MapProjection);

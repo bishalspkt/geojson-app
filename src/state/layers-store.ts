@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import { Feature, FeatureCollection, GeoJSON } from 'geojson';
+import { Feature, FeatureCollection } from 'geojson';
 import {
   DataLayer,
   FeatureId,
@@ -365,11 +365,6 @@ export function findFeature(
 
 export function allFeatures(layers: DataLayer[]): IdentifiedFeature[] {
   return layers.flatMap((l) => l.features);
-}
-
-/** Combined FeatureCollection across all layers (export / copy-as-GeoJSON). */
-export function combinedCollection(layers: DataLayer[]): GeoJSON {
-  return { type: 'FeatureCollection', features: allFeatures(layers) };
 }
 
 export function selectedFeature(state: {

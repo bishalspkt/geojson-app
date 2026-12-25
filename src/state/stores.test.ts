@@ -10,14 +10,6 @@ beforeEach(() => {
 });
 
 describe('ui store', () => {
-  it('togglePanel opens and closes exclusively', () => {
-    const ui = useUiStore.getState();
-    ui.togglePanel('layers');
-    expect(useUiStore.getState().activePanel).toBe('layers');
-    ui.togglePanel('layers');
-    expect(useUiStore.getState().activePanel).toBeNull();
-  });
-
   it('requestFocus issues monotonically increasing sequence numbers', () => {
     const ui = useUiStore.getState();
     ui.requestFocus({ kind: 'feature', featureId: 'L1/0' });

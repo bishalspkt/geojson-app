@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { angleDelta, bearingBetween, cameraDistanceMeters, chaseClearance, clearPitch, offsetPosition, trackHead, type ChaseTerrain } from './follow';
+import { angleDelta, bearingBetween, cameraDistanceMeters, chaseClearance, clearPitch, offsetPosition, type ChaseTerrain } from './follow';
 
 describe('follow camera maths', () => {
   it('bearingBetween gives compass bearings', () => {
@@ -13,17 +13,6 @@ describe('follow camera maths', () => {
     expect(angleDelta(350, 10)).toBe(20);
     expect(angleDelta(10, 350)).toBe(-20);
     expect(Math.abs(angleDelta(0, 180))).toBe(180);
-  });
-
-  it('trackHead finds the moving head and its direction', () => {
-    const part = { coords: [[0, 0], [0, 1], [1, 1]], times: [0, 100, 200] };
-    const mid = trackHead([part], 50, 10)!;
-    expect(mid.head[1]).toBeCloseTo(0.5);
-    expect(mid.bearing).toBeCloseTo(0);
-    const turned = trackHead([part], 150, 10)!;
-    expect(turned.bearing).toBeCloseTo(90, 0);
-    expect(trackHead([part], 250, 10)).toBeNull(); // finished
-    expect(trackHead([part], -5, 10)).toBeNull(); // not started
   });
 
   it('offsetPosition moves the given ground distance', () => {
