@@ -3,7 +3,7 @@ import type { LayerOrigin } from '@/types';
 import { useMapStore } from '@/state/map-store';
 import { useStoryStore } from '@/state/story-store';
 import { closeStory } from '@/stories';
-import { track } from '@/lib/analytics';
+import { mapRegion, track } from '@/lib/analytics';
 import { setPanelWithPolicy } from './panel-policy';
 
 export type ImportSource = 'file_upload' | 'drag_and_drop' | 'url' | 'sample';
@@ -27,12 +27,10 @@ export async function importData(
   if (useStoryStore.getState().status !== 'idle') await closeStory();
   const result = await ingest(input, { replace: true, origin: ORIGIN[source], name });
   setPanelWithPolicy('layers');
-  const center = useMapStore.getState().map?.getCenter();
   track('geojson_uploaded', {
     source,
     feature_count: result.featureCount,
-    map_center_lat: center?.lat ?? null,
-    map_center_lng: center?.lng ?? null,
+    ...mapRegion(useMapStore.getState().map?.getCenter()),
     ...props,
   });
   return result;
@@ -46,6 +44,7 @@ export function importErrorMessage(err: unknown, what: string): string {
   return `Couldn't load ${what}: ${detail}`;
 }
 
+/** What analytics may know about a file: its size, not its name. */
 export function fileProps(file: File): Record<string, unknown> {
-  return { file_name: file.name, file_size_bytes: file.size };
+  return { file_size_bytes: file.size };
 }

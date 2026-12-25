@@ -4,9 +4,13 @@ import { useImageryStore } from '@/state/imagery-store';
 import { useSettingsStore } from '@/state/settings-store';
 import { useStoryStore } from '@/state/story-store';
 import { loadSource, LoadedData } from '@/extensions/sources/registry';
+import { readTextLimited } from '@/lib/read-text';
 import { parseStory, storyLayerId } from './schema';
 import { applyChapter, chapterDataLayers, chapterIndexOf, chapterVisibility, resetStoryState } from './chapter';
 import { resolveStoryRef } from './ref';
+
+/** The document only; its layers have their own limit. The largest built-in story is 0.15 MB. */
+const MAX_STORY_BYTES = 5 * 1024 * 1024;
 
 let loadSeq = 0;
 /** Stops following the open story's chapters (layer loading). */
@@ -33,7 +37,7 @@ export async function loadStory(url: string, opts: LoadStoryOptions = {}): Promi
   try {
     const response = await fetch(docUrl);
     if (!response.ok) throw new Error(`Story fetch failed: ${response.status}`);
-    const story = parseStory(await response.json(), docUrl);
+    const story = parseStory(JSON.parse(await readTextLimited(response, MAX_STORY_BYTES, 'the story')), docUrl);
     return await openStory(story, { ...opts, seq });
   } catch (err) {
     if (seq === loadSeq) {

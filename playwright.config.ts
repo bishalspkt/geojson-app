@@ -30,7 +30,8 @@ export default defineConfig({
     launchOptions: { args: CI ? [...ARGS, '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ARGS },
   },
   webServer: {
-    command: `npm run preview -- --port ${PORT} --strictPort`,
+    // --bypass-lock: Vite allows one preview server per folder, and you may have one open.
+    command: `npm run preview -- --port ${PORT} --strictPort --bypass-lock`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
   },
