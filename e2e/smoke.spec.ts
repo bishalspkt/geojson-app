@@ -143,9 +143,11 @@ test('points are drawn on a globe with 3D terrain', async ({ page }) => {
   test.setTimeout(150_000); // CI draws terrain without a graphics card
   // MapLibre 6.23.0 drew no points or labels here at mid zooms, and logged nothing.
   // It takes ground above sea level: (135,208,0) is a 2000 m plateau.
-  await page.route('https://s3.amazonaws.com/**', (route) =>
-    route.fulfill({ body: solidPng(256, [135, 208, 0]), contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }),
-  );
+  let terrainZoom = -1;
+  await page.route('https://s3.amazonaws.com/**', (route) => {
+    terrainZoom = Math.max(terrainZoom, Number(/terrarium\/(\d+)\//.exec(route.request().url())?.[1]));
+    return route.fulfill({ body: solidPng(256, [135, 208, 0]), contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } });
+  });
   const at = [85, 28];
   const points = [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]].map(([dx, dy]) => ({
     type: 'Feature',
@@ -180,8 +182,9 @@ test('points are drawn on a globe with 3D terrain', async ({ page }) => {
     }, png);
   };
   // The points show at once and, when broken, disappear as the terrain arrives:
-  // wait until something was drawn and the picture has settled, then look.
-  await expect.poll(magentaPixels, { timeout: 60_000 }).toBeGreaterThan(0);
+  // wait until the camera is down at zoom 10, where the difference is plain, and
+  // the picture has settled. Then look.
+  await expect.poll(() => terrainZoom, { timeout: 60_000 }).toBeGreaterThanOrEqual(9);
   let last = -1;
   await expect
     .poll(async () => {
