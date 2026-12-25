@@ -1,3 +1,6 @@
+/** Font of map text, from the basemap's glyphs. */
+export const LABEL_FONT = ['Noto Sans Medium'];
+
 /** Default styling values — the existing violet palette */
 export const DEFAULTS = {
   point: {

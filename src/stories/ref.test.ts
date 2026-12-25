@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readableSearch, resolveStoryRef, storyRefFor } from './ref';
+import { builtInStory, readableSearch, resolveStoryRef, storyRefFor } from './ref';
 
 const SITE = 'https://geojson.app';
 
@@ -14,11 +14,26 @@ describe('story refs', () => {
     expect(resolveStoryRef('story.json', `${SITE}/`)).toBe(`${SITE}/story.json`);
   });
 
+  it('accepts http(s) documents only, local ones included', () => {
+    for (const ref of ['data:application/json,{"version":1}', `blob:${SITE}/0b9f`, 'javascript:alert(1)', 'file:///tmp/story.json']) {
+      expect(() => resolveStoryRef(ref, `${SITE}/`)).toThrow('http(s)');
+    }
+    expect(resolveStoryRef('http://localhost:8080/story.json', `${SITE}/`)).toBe('http://localhost:8080/story.json');
+    expect(resolveStoryRef('/drafts/story.json', 'http://localhost:5173/?story=x')).toBe('http://localhost:5173/drafts/story.json');
+  });
+
   it('writes the shortest form', () => {
     expect(storyRefFor(`${SITE}/stories/bhotekoshi-2026/story.json`, SITE)).toBe('bhotekoshi-2026');
     expect(storyRefFor(`${SITE}/stories/x/other.json`, SITE)).toBe('/stories/x/other.json');
     expect(storyRefFor(`${SITE}/stories/x/story.json?v=2`, SITE)).toBe('/stories/x/story.json?v=2');
     expect(storyRefFor('https://example.org/s/story.json', SITE)).toBe('https://example.org/s/story.json');
+  });
+
+  it('names built-in stories only', () => {
+    expect(builtInStory(`${SITE}/stories/bhotekoshi-2026/story.json`, SITE)).toBe('bhotekoshi-2026');
+    for (const doc of [`${SITE}/stories/x/other.json`, 'https://example.org/stories/private/story.json?sig=1', null]) {
+      expect(builtInStory(doc, SITE)).toBeNull();
+    }
   });
 
   it('round-trips', () => {

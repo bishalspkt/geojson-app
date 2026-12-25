@@ -33,8 +33,9 @@ export function bindDataLayers(map: maplibregl.Map, opts: { isDark: () => boolea
   const syncHighlight = () => {
     const state = useLayersStore.getState();
     const feature = selectedFeature(state);
-    const hidden = feature ? state.hiddenFeatureIds.has(feature.id) : false;
-    setHighlightedFeature(map, hidden ? null : feature);
+    const layer = state.layers.find((l) => l.id === state.selection?.layerId);
+    const shown = feature && layer?.visible && !state.hiddenFeatureIds.has(feature.id);
+    setHighlightedFeature(map, shown ? feature : null);
   };
 
   const syncMeasure = () => setMeasurePoints(map, useToolsStore.getState().measurePoints);
