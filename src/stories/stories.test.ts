@@ -294,6 +294,71 @@ describe('loadStory', () => {
     expect(useStoryStore.getState().url).toBe(BASE);
   });
 
+  describe('when another story is requested while one is open', () => {
+    const OTHER = 'https://geojson.app/stories/other/story.json';
+    const other = {
+      version: 1,
+      title: 'Other',
+      layers: [{ id: 'roads', type: 'geojson', name: 'Roads', url: 'roads.geojson' }],
+      chapters: [{ id: 'start', title: 'Start', body: '', camera: { center: [0, 0], zoom: 2 }, layers: ['roads'] }],
+    };
+
+    beforeEach(() => {
+      files[OTHER] = other;
+      files['https://geojson.app/stories/other/roads.geojson'] = files['https://geojson.app/stories/demo/data/rivers.geojson'];
+    });
+    afterEach(() => {
+      delete files[OTHER];
+      delete files['https://geojson.app/stories/other/roads.geojson'];
+    });
+
+    it('goes back to the open story when the other one fails, and keeps loading its layers', async () => {
+      const villages = 'https://geojson.app/stories/demo/data/villages.geojson';
+      let sendVillages = () => {};
+      const held = new Promise<void>((resolve) => (sendVillages = resolve));
+      const respond = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        if (url === villages) await held;
+        return respond(url, init);
+      });
+
+      await loadStory(BASE);
+      await expect(loadStory('https://geojson.app/missing.json')).rejects.toThrow('404');
+      expect(useStoryStore.getState()).toMatchObject({ status: 'ready', url: BASE, story: { title: 'Demo' } });
+
+      sendVillages();
+      await vi.waitFor(() => expect(useLayersStore.getState().layers.map((l) => l.id)).toEqual(['story:rivers', 'story:villages']));
+      expect(goToChapter('flow')).toBe(true);
+      expect(useLayersStore.getState().layers.find((l) => l.id === 'story:villages')?.visible).toBe(true);
+      expect(useStoryStore.getState().pendingLayers).toBe(0);
+    });
+
+    it('replaces the open story when the other one opens', async () => {
+      await loadStory(BASE, { waitForAll: true });
+      await loadStory(OTHER);
+      expect(useStoryStore.getState()).toMatchObject({ status: 'ready', url: OTHER, story: { title: 'Other' }, chapterIndex: 0 });
+      expect(useLayersStore.getState().layers.map((l) => l.id)).toEqual(['story:roads']);
+      expect(useImageryStore.getState().layers).toEqual([]);
+    });
+
+    it('ignores a story document that arrives after a newer story opened', async () => {
+      let sendDemo = () => {};
+      const held = new Promise<void>((resolve) => (sendDemo = resolve));
+      const respond = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        if (url === BASE) await held;
+        return respond(url, init);
+      });
+      const slow = loadStory(BASE);
+      await loadStory(OTHER);
+      sendDemo();
+      await slow;
+      expect(useStoryStore.getState()).toMatchObject({ status: 'ready', url: OTHER, story: { title: 'Other' } });
+      expect(useLayersStore.getState().layers.map((l) => l.id)).toEqual(['story:roads']);
+      expect(useImageryStore.getState().layers).toEqual([]);
+    });
+  });
+
   it('surfaces fetch/validation errors in the store', async () => {
     await expect(loadStory('https://geojson.app/missing.json')).rejects.toThrow('404');
     expect(useStoryStore.getState()).toMatchObject({ status: 'error' });

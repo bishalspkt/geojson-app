@@ -8,6 +8,7 @@ import SearchBar from '@/features/search/SearchBar';
 import ContextMenu from '@/features/context-menu/ContextMenu';
 import Toaster from '@/features/toast/Toaster';
 import { featureMedia } from '@/features/media/media';
+import { syncStoryLink } from '@/features/story/story-link';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { setPanelWithPolicy } from '@/features/controls/panel-policy';
 import { isDarkTheme } from '@/core/basemap/theme';
@@ -82,6 +83,9 @@ function AppContent() {
       ),
     [showControls],
   );
+
+  // The address bar is the reader's only in the main app; an embed's belongs to its host.
+  useEffect(() => (embed.enabled ? undefined : syncStoryLink()), [embed.enabled]);
 
   // One-shot startup: URL-loaded data, the embed bridge, the first panel, analytics.
   useEffect(() => {

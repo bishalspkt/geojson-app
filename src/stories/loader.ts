@@ -8,7 +8,10 @@ import { parseStory, storyLayerId } from './schema';
 import { applyChapter, chapterDataLayers, chapterIndexOf, chapterVisibility, resetStoryState } from './chapter';
 import { resolveStoryRef } from './ref';
 
+/** The latest request to open or close a story: a document that arrives for an older one is dropped. */
 let loadSeq = 0;
+/** The story on the map: moves on when it closes or makes way for another, which ends its layer loading. */
+let openSeq = 0;
 /** Stops following the open story's chapters (layer loading). */
 let stopFollowing: (() => void) | null = null;
 
@@ -22,19 +25,20 @@ export interface LoadStoryOptions {
  * Load a story: fetch + validate the document, add its imagery, load the data
  * layers the opening chapter needs and open that chapter. Other layers load as
  * the reader gets near them (see `openStory`). Layers that fail to load are
- * reported, not fatal. `url` may be a built-in story's slug (`resolveStoryRef`).
+ * reported, not fatal. A story that is already open stays open if the new
+ * document can't be loaded. `url` may be a built-in story's slug (`resolveStoryRef`).
  */
 export async function loadStory(url: string, opts: LoadStoryOptions = {}): Promise<StoryDocument> {
   const seq = ++loadSeq;
-  const store = useStoryStore.getState();
   const docUrl = resolveStoryRef(url, typeof window !== 'undefined' ? window.location.href : 'http://localhost/');
-  store.setLoading(docUrl);
+  useStoryStore.getState().setLoading();
 
   try {
     const response = await fetch(docUrl);
     if (!response.ok) throw new Error(`Story fetch failed: ${response.status}`);
     const story = parseStory(await response.json(), docUrl);
-    return await openStory(story, { ...opts, seq });
+    if (seq !== loadSeq) return story;
+    return await openStory(story, { ...opts, url: docUrl });
   } catch (err) {
     if (seq === loadSeq) {
       useStoryStore.getState().setError(err instanceof Error ? err.message : String(err));
@@ -53,13 +57,14 @@ export async function loadStory(url: string, opts: LoadStoryOptions = {}): Promi
  */
 export async function openStory(
   story: StoryDocument,
-  opts: LoadStoryOptions & { seq?: number } = {},
+  opts: LoadStoryOptions & { url?: string } = {},
 ): Promise<StoryDocument> {
-  const seq = opts.seq ?? ++loadSeq;
-  const stale = () => seq !== loadSeq;
+  const seq = ++openSeq;
+  const stale = () => seq !== openSeq;
   stopFollowing?.();
   stopFollowing = null;
   resetStoryState();
+  useStoryStore.getState().clearStory();
   if (story.theme) useSettingsStore.getState().setTheme(story.theme);
 
   const imagery = useImageryStore.getState();
@@ -151,7 +156,7 @@ export async function openStory(
   if (stale()) return story;
   // Set the index before `ready` so listeners never see the previous story's chapter.
   useStoryStore.getState().setChapterIndex(index);
-  useStoryStore.getState().setReady(story);
+  useStoryStore.getState().setReady(story, opts.url ?? null);
   opening.forEach((layer, i) => addOnce(layer, results[i]));
   applyChapter(story, index);
 
@@ -169,6 +174,7 @@ export async function openStory(
 /** Close the open story and remove its layers. */
 export function closeStory(): void {
   loadSeq++;
+  openSeq++;
   stopFollowing?.();
   stopFollowing = null;
   resetStoryState();

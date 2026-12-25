@@ -7,6 +7,7 @@ export type StoryStatus = 'idle' | 'loading' | 'ready' | 'error';
 /** The open story (plain data) and where the reader is in it. */
 export interface StoryState {
   status: StoryStatus;
+  /** Document URL of the open story. */
   url: string | null;
   story: StoryDocument | null;
   chapterIndex: number;
@@ -15,9 +16,15 @@ export interface StoryState {
   layerErrors: string[];
   /** Data layers still loading in the background. */
   pendingLayers: number;
+  /** How many loads have started: tells an import whether a story was asked for after it. */
+  loadsStarted: number;
 
-  setLoading(url: string): void;
-  setReady(story: StoryDocument, layerErrors?: string[]): void;
+  /** Another story is on its way; an open one stays as it is until `clearStory`. */
+  setLoading(): void;
+  /** The open story makes way for the one that is loading. */
+  clearStory(): void;
+  setReady(story: StoryDocument, url: string | null): void;
+  /** Loading failed: back to the story that is still open, if any. */
   setError(message: string): void;
   setChapterIndex(index: number): void;
   setPendingLayers(count: number): void;
@@ -34,10 +41,12 @@ export const useStoryStore = create<StoryState>()(
     error: null,
     layerErrors: [],
     pendingLayers: 0,
+    loadsStarted: 0,
 
-    setLoading: (url) => set({ status: 'loading', url, error: null, layerErrors: [], pendingLayers: 0 }),
-    setReady: (story, layerErrors = []) => set({ status: 'ready', story, error: null, layerErrors }),
-    setError: (message) => set({ status: 'error', error: message }),
+    setLoading: () => set((s) => ({ status: 'loading', error: null, loadsStarted: s.loadsStarted + 1 })),
+    clearStory: () => set({ url: null, story: null, chapterIndex: 0, layerErrors: [], pendingLayers: 0 }),
+    setReady: (story, url) => set({ status: 'ready', story, url, error: null }),
+    setError: (message) => set((s) => (s.story ? { status: 'ready' } : { status: 'error', error: message })),
     setChapterIndex: (chapterIndex) => set({ chapterIndex }),
     setPendingLayers: (pendingLayers) => set({ pendingLayers }),
     addLayerError: (message) => set((s) => ({ layerErrors: [...s.layerErrors, message] })),

@@ -44,6 +44,8 @@ Analysis features for time-varying, terrain-heavy data; a faster, redesigned and
 - A chapter opened from a link over 3D terrain lands at its intended zoom (MapLibre re-derives the zoom from the camera altitude when terrain heights arrive mid-flight; still needed on 6.11).
 - COG tiles that are cancelled mid-read no longer leave unhandled promise rejections (geotiff's shared block cache).
 - Marker icons (`marker-symbol`) now appear on the compare map and after theme swaps (a shared "already loaded" cache skipped adding them to new maps).
+- Closing a story, or importing over it, removes `?story=` and `&chapter=` from the address bar, so a reload no longer reopens it.
+- If another story fails to open, the open one stays readable and a message says why; a story that loads slowly no longer wipes a newer one.
 
 ## 2.0.0 — 2026-07-04
 
