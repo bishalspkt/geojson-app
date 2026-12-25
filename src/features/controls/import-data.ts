@@ -1,4 +1,4 @@
-import { ingest, type IngestResult, type SourceInput } from '@/extensions/sources/registry';
+import { ingest, loadSource, toFeatureCollection, type IngestResult, type LoadedData, type SourceInput } from '@/extensions/sources/registry';
 import type { LayerOrigin } from '@/types';
 import { useMapStore } from '@/state/map-store';
 import { useStoryStore } from '@/state/story-store';
@@ -15,17 +15,41 @@ const ORIGIN: Record<ImportSource, LayerOrigin> = {
   sample: 'sample',
 };
 
+let started = 0;
+/** The newest import that reached the map: older ones still loading must not replace it. */
+let applied = 0;
+
 /**
  * The user importing data from the UI (file picker, drop, link, demo):
  * replaces what's on the map — an open story included — shows the layers
- * panel, and records the import.
+ * panel, and records the import. The map is only touched once the data has
+ * loaded and proved valid. Resolves to null when a newer import or story took
+ * its place in the meantime, even if it failed: nobody is waiting for it.
  */
 export async function importData(
   input: SourceInput,
   { source, name, props = {} }: { source: ImportSource; name?: string; props?: Record<string, unknown> },
-): Promise<IngestResult> {
+): Promise<IngestResult | null> {
+  const seq = ++started;
+  const { loadsStarted } = useStoryStore.getState();
+  const superseded = () => {
+    const story = useStoryStore.getState();
+    return seq < applied || (story.loadsStarted !== loadsStarted && (story.status === 'loading' || story.status === 'ready'));
+  };
+
+  let data: LoadedData;
+  try {
+    const loaded = await loadSource(input);
+    data = { ...loaded, collection: toFeatureCollection(loaded.collection) };
+  } catch (err) {
+    if (superseded()) return null;
+    throw err;
+  }
+  if (superseded()) return null;
+  applied = seq;
+
   if (useStoryStore.getState().status !== 'idle') await closeStory();
-  const result = await ingest(input, { replace: true, origin: ORIGIN[source], name });
+  const result = await ingest({ kind: 'data', data: data.collection }, { replace: true, origin: ORIGIN[source], name: name ?? data.name });
   setPanelWithPolicy('layers');
   const center = useMapStore.getState().map?.getCenter();
   track('geojson_uploaded', {
