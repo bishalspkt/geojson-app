@@ -3,7 +3,9 @@ import { closeMenu, colourAt, expect, REMOTE_DATA_URL, rightClickMapCentre, SQUA
 const layersButton = /^Layers/;
 
 test('boots to a drawn map with the toolbar', async ({ page }) => {
-  await page.goto('/');
+  const response = await page.goto('/');
+  // The tests run under the production Content-Security-Policy (vercel.json), so a violation fails them.
+  expect(response?.headers()['content-security-policy']).toContain("script-src 'self'");
   await expect(page).toHaveTitle(/geojson\.app/);
   await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
   const tools = page.getByRole('navigation', { name: 'Map tools' });
