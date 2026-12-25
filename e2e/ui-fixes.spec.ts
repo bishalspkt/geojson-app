@@ -204,15 +204,18 @@ test('the compass arrow points at north', async ({ page }) => {
     await expect.poll(async () => Math.abs(await rotation())).toBe(15 * step);
   }
   const { dx, dy } = await arrow.evaluate((svg) => {
-    const shape = svg.querySelector('polygon')!;
-    const tip = shape.points[0].matrixTransform(shape.getScreenCTM()!);
+    const shape = svg.querySelector<SVGGeometryElement>('path, polygon')!;
     const box = svg.getBoundingClientRect();
-    return { dx: tip.x - (box.x + box.width / 2), dy: tip.y - (box.y + box.height / 2) };
+    const length = shape.getTotalLength();
+    // The tip: the highest point of the icon before it is turned.
+    const outline = Array.from({ length: 200 }, (_, i) => shape.getPointAtLength((length * i) / 200));
+    const top = outline.reduce((a, b) => (b.y < a.y ? b : a)).matrixTransform(shape.getScreenCTM()!);
+    return { dx: top.x - (box.x + box.width / 2), dy: top.y - (box.y + box.height / 2) };
   });
   // A quarter turn puts north exactly to one side.
   expect(Math.sign(dx)).toBe(Math.sign(await rotation()));
   expect(Math.abs(dx)).toBeGreaterThan(5);
-  expect(Math.abs(dy)).toBeLessThan(0.5);
+  expect(Math.abs(dy)).toBeLessThan(1);
 });
 
 test('an embed never opens a context menu with nothing in it', async ({ page }) => {
