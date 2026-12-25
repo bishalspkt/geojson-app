@@ -44,15 +44,6 @@ Analysis features for time-varying, terrain-heavy data; a faster, redesigned and
 - A chapter opened from a link over 3D terrain lands at its intended zoom (MapLibre re-derives the zoom from the camera altitude when terrain heights arrive mid-flight; still needed on 6.11).
 - COG tiles that are cancelled mid-read no longer leave unhandled promise rejections (geotiff's shared block cache).
 - Marker icons (`marker-symbol`) now appear on the compare map and after theme swaps (a shared "already loaded" cache skipped adding them to new maps).
-- Embed SDK: a relative `geojson` URL (`"/data.geojson"`, as in the docs) loads from your page; it was requested from geojson.app. The same goes for a relative `story` URL, except `/stories/…`. For a data file that is on geojson.app, give its full URL.
-- Embed SDK: another vendor's `embed.js` on the page (Instagram's, for example) can no longer become the address of the map iframe.
-- Embed SDK: `destroy()` also rejects commands that were still waiting for the map to load; they stayed pending forever. The docs now say what the 5-second timeout covers.
-- Embed SDK: the `width` and `height` options are applied; they were reset to 100% right after creation, so a page that passes them will see its map change size.
-- Embeds with an impossible `center` latitude (usually lat/lng swapped) show the default view and log a warning, instead of a map that never loads.
-- Embed `click` events list each feature once, with the geometry, properties and `id` it was loaded with, instead of the pieces drawn on each map tile. "Copy as GeoJSON" includes the feature's `id` too.
-- `setTime` keeps captions from an earlier call unless new ones are given, and `setTime({ start: null, end: null })` releases a fixed range, which nothing could do before.
-- SDK layer and imagery ids that differ only in spaces, punctuation or non-Latin characters no longer replace each other, and every id from `listLayers` / `listImagery` can be removed.
-- "Measure Distance" is no longer offered in embeds, where its result was not shown and the tool could not be left.
 
 ## 2.0.0 — 2026-07-04
 
