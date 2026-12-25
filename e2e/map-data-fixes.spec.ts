@@ -157,3 +157,20 @@ test('every part of a geometry collection is listed under its own type', async (
   await expect(layers.getByText('Lines', { exact: true })).toBeVisible();
   await expect(layers.getByText('Polygons', { exact: true })).toHaveCount(0);
 });
+
+test.describe('west of UTC', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test('dates without a time of day show as that date', async ({ page }) => {
+    const data = points([0, 0], [1, 1], [2, 2]);
+    const dates = ['2024-01-15', '2024-03-15', '2024-06-15'];
+    data.features.forEach((f, i) => Object.assign(f.properties, { date: dates[i] }));
+    await page.goto('/');
+    await expect(page.getByRole('region', { name: 'Import' })).toBeVisible();
+    await page.locator('input[type=file]').setInputFiles(file('dates.geojson', data));
+    await page.getByRole('region', { name: 'Layers' }).getByRole('button', { name: /timeline|time/i }).first().click();
+    const timeline = page.getByRole('region', { name: 'Timeline' });
+    await expect(timeline).toContainText('15 Jan 2024');
+    await expect(timeline).toContainText('15 Jun 2024');
+  });
+});
