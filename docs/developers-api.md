@@ -523,7 +523,7 @@ await map.setTime({ enabled: false });
 
 While the timeline is on, options you leave out keep their value, so `setTime({ playing: true })` is all a play button needs; `captions: []` removes the captions, and so does a new `start`/`end` range without captions of its own. `enabled: false` turns the timeline off and drops `follow` and `captions`, but keeps the `start`/`end` range for when you turn it on again. `start: null, end: null` (additive) releases the range, so that it follows the data again.
 
-`follow.maxViewSpeed` (additive) slows the timeline while the tracked head would cross more than that fraction of the view per second. `captions` (additive) show short narration above the timeline as the playhead passes each time; the timeline bar itself shows only with `chrome: "full"`. Times accept ISO-8601 strings, `YYYY`, `YYYY-MM`, or epoch ms. Layers participate via time properties (`time`, `date`, `start`/`end`, … auto-detected) or per-vertex `coordTimes` on lines (animated tracks) — see [stories.md](stories.md#time-in-data-any-layer-not-just-stories).
+`follow.maxViewSpeed` (additive) slows the timeline while the tracked head would cross more than that fraction of the view per second. `captions` (additive) show short narration above the timeline as the playhead passes each time. Captions and the timeline bar show only with `chrome: "full"`. Times accept ISO-8601 strings, `YYYY`, `YYYY-MM`, or epoch ms. Layers participate via time properties (`time`, `date`, `start`/`end`, … auto-detected) or per-vertex `coordTimes` on lines (animated tracks) — see [stories.md](stories.md#time-in-data-any-layer-not-just-stories).
 
 ### Compare
 

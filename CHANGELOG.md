@@ -15,7 +15,7 @@ Fixes throughout, up-to-date dependencies, less data sent to analytics, and auto
 
 ### Added
 - Embed SDK: `setTime({ start: null, end: null })` releases a fixed time range. Features in `click` events have the `id` they were loaded with. An embed that can't start sends an `error` event with code `load_failed`.
-- Embeds work in sandboxed frames (`<iframe sandbox="allow-scripts">`).
+- Embeds start in sandboxed frames (`<iframe sandbox="allow-scripts">`) and draw your data. The basemap follows once the tile worker is redeployed ([why](docs/deployment.md#tiles-worker--r2)).
 - `marker-symbol` letters and numbers are drawn.
 - Browser tests of the production build, run on every pull request. Dependabot, dependency review and a check of the live site after each deployment.
 
@@ -23,7 +23,7 @@ Fixes throughout, up-to-date dependencies, less data sent to analytics, and auto
 - **MapLibre GL JS 6.22** (from 6.11). Its worker no longer shares a file with the main library, so a first visit downloads about 149 kB more (gzipped); browsers keep it after that. `npm run size` now also limits the worker.
 - Node 26 (24 also works); Vite 8.4 and everything else on current versions.
 - The embed `load` event waits at most 3 seconds for the basemap.
-- "Measure Distance" is no longer offered in embeds, where its result was not shown and the tool could not be left.
+- "Measure Distance" is no longer offered in embeds, where its result was not shown and the tool could not be left. A right-click on empty map there opens no menu.
 - About 500 lines of unused code are gone.
 
 ### Fixed
@@ -41,14 +41,15 @@ Fixes throughout, up-to-date dependencies, less data sent to analytics, and auto
 - **Search**: address results show street, number and district, and Enter picks the first result.
 - **Messages**: a blocked clipboard and the real reason the map can't start are now reported.
 - **Embed SDK**
-  - Relative `geojson` and `story` URLs load from your page, not from geojson.app; `/stories/…` still means geojson.app's own. For a data file on geojson.app, give the full URL.
-  - `width` and `height` are applied; they were reset to 100% right after creation.
+  - Relative `geojson` and `story` URLs load from your page, not from geojson.app (`/samples/…` and `/stories/…` still do).
+  - `width` and `height` are applied, up to the size of the container; they were reset to 100% right after creation.
   - `destroy()` rejects commands still waiting for the map to load.
   - Another vendor's `embed.js` on the page can no longer become the map's address.
   - An impossible `center` (usually lat/lng swapped) shows the default view and a warning instead of a dead map.
   - `click` events list each feature once and whole, not the pieces drawn on each map tile.
   - `setTime` keeps earlier captions unless the range changes or new ones are given.
-  - Layer and imagery ids that differ only in punctuation or non-Latin characters no longer replace each other.
+  - Layer and imagery ids that differ only in punctuation or non-Latin characters no longer replace each other, and `removeLayer` / `removeImagery` accept every id that `listLayers` / `listImagery` return.
+  - A `moveend` event follows `load` when the map moved to the data before the page could listen.
 
 ## 2.1.0 — 2026-09-29
 

@@ -13,12 +13,16 @@ const missing = (text: string, names: readonly string[]) =>
   names.filter((name) => !text.includes(`\`${name}\``) && !text.includes(`\`${name}(`));
 
 describe('public docs name everything the code exposes', () => {
-  it.each([
-    ['docs/developers-api.md', reference],
-    ['public/llms.txt', llms],
-  ])('%s: commands and events', (_path, text) => {
-    expect(missing(text, COMMAND_NAMES)).toEqual([]);
-    expect(missing(text, EVENT_NAMES)).toEqual([]);
+  it('docs/developers-api.md: a heading per command, a table row per event', () => {
+    const headings = reference.split('\n').filter((line) => line.startsWith('#### ')).join('\n');
+    expect(missing(headings, COMMAND_NAMES)).toEqual([]);
+    const events = reference.split('\n## Events\n')[1].split('\n## ')[0];
+    expect(EVENT_NAMES.filter((name) => !events.includes(`\n| \`${name}\` |`))).toEqual([]);
+  });
+
+  it('public/llms.txt: commands and events', () => {
+    expect(missing(llms, COMMAND_NAMES)).toEqual([]);
+    expect(missing(llms, EVENT_NAMES)).toEqual([]);
   });
 
   it('docs/developers-api.md: URL parameters', () => {

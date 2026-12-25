@@ -55,8 +55,8 @@ Creates a new map instance inside the specified element and returns an `EmbedIns
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `element` | `string \| HTMLElement` | _(required)_ | CSS selector or DOM element to mount the map into. |
-| `geojson` | `string` | — | URL to a GeoJSON file (`FeatureCollection` or `Feature`). Relative URLs resolve against your page. The file needs a [CORS header](#cors-requirements), also on your own site. |
-| `story` | `string` | — | A [story](stories.md) to open: a built-in story's name or a story document URL. |
+| `geojson` | `string` | — | URL to a GeoJSON file (`FeatureCollection` or `Feature`). Relative URLs resolve against your page, except `/samples/…` and `/stories/…`, which are geojson.app's own folders. The file needs a [CORS header](#cors-requirements), also on your own site. |
+| `story` | `string` | — | A [story](stories.md) to open: a built-in story's name or a story document URL. Relative URLs resolve against your page, except `/stories/…`. |
 | `chapter` | `number \| string` | `0` | Initial story chapter (index or id). |
 | `center` | `[lng, lat]` | `[105, -5]` | Initial map center as `[longitude, latitude]`. |
 | `zoom` | `number` | `2.8` | Initial zoom level (0–22). |

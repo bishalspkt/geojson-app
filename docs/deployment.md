@@ -22,7 +22,7 @@ photon.komoot.io       Komoot             ← place search API (third-party)
 
 ### Rolling back
 
-1. Put the previous deployment back: Vercel dashboard → Production Deployment → **Instant Rollback**, or `vercel rollback`. It takes seconds and needs no build. The Hobby plan can only go back to the deployment just before the current one.
+1. Put the previous deployment back: Vercel dashboard → Production Deployment → **Instant Rollback**, or `vercel rollback <deployment-url>` (`vercel ls --prod` lists them). It takes seconds and needs no build. The Hobby plan can only go back to the deployment just before the current one.
 2. Fix or `git revert` on `main`.
 3. **Promote the new deployment**: `vercel promote <deployment-url>`, or the dashboard's *Manage* button. After a rollback, pushes to `main` no longer go live until you do this once.
 
@@ -51,7 +51,7 @@ The worker `osm-pmtiles` serves a PMTiles archive from the R2 bucket `pmtiles` o
   ```
 
   To undo: `npx wrangler rollback`.
-- **The live worker is older than the configuration**: it only accepts requests from `https://geojson.app` and `http://localhost:5173`, although `ALLOWED_ORIGINS` is `"*"`. Embeds are fine (the iframe is on geojson.app). Preview deployments and local servers on other ports show no basemap until it is deployed as above.
+- **The live worker is older than the configuration**: it only accepts requests from `https://geojson.app` and `http://localhost:5173`, although `ALLOWED_ORIGINS` is `"*"`. Normal embeds are fine (the iframe is on geojson.app). Sandboxed embeds, preview deployments and local servers on other ports show no basemap until it is deployed as above.
 - The app points at the archive through a **dated TileJSON URL**: `DEFAULT_TILES_URL` in [`src/core/basemap/style.ts`](../src/core/basemap/style.ts) (e.g. `https://tiles.geojson.app/20260308.json`).
 
 ### Updating the tile archive
@@ -59,7 +59,7 @@ The worker `osm-pmtiles` serves a PMTiles archive from the R2 bucket `pmtiles` o
 Fresh OSM extracts land as a new dated archive so rollback is a one-line revert (procedure also available as the `update-tiles` Claude Code skill):
 
 1. Build or download a new planet/region PMTiles archive (see [protomaps builds](https://maps.protomaps.com/builds/)).
-2. Upload to R2 as `<YYYYMMDD>.pmtiles` (`wrangler r2 object put pmtiles/<YYYYMMDD>.pmtiles --file …` — large files: use the S3 API or dashboard).
+2. Upload to R2 as `<YYYYMMDD>.pmtiles` (`wrangler r2 object put pmtiles/<YYYYMMDD>.pmtiles --remote --file …`; without `--remote` it only writes to a local copy — large files: use the S3 API or dashboard).
 3. Update `DEFAULT_TILES_URL` to the new dated `.json` endpoint.
 4. `npm run build && npm test`, verify the basemap renders locally (`npm run dev`), then merge to `main`; Vercel deploys it.
 5. Keep the previous archive in R2 until the new one has soaked; rollback = revert the one-line URL change.

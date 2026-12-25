@@ -11,12 +11,12 @@
 - Hosting stays static: no feature may add a per-request backend cost
 
 # Rules
-Design: `docs/architecture.md`. Recipes for panels, tools, formats and SDK commands: `docs/extending.md`. Lint enforces who may import whom.
+Conventions: `CONTRIBUTING.md`; new store, executor and provider logic lands with tests. Design: `docs/architecture.md`. Recipes for panels, tools, formats and SDK commands: `docs/extending.md`. Lint enforces who may import whom.
 - `src/state/` holds plain data; `map-store` (the live map handle) is the one exception
 - UI changes the map through the stores, not by calling MapLibre. Reading the camera is fine
 - Create MapLibre source and layer ids only in `core/layers/ids.ts`
 - Address features by `_fid`, never by index
-- All data enters through `ingest()` in `extensions/sources/registry.ts`
+- Imported and SDK data enters through `ingest()` in `extensions/sources/registry.ts`. Stories use `loadSource()`, which adds no time detection or camera fit
 - Embed protocol v1 and URL parameter names are public: add, never rename or change. Order: `integrations/commands.ts`, `executor.ts`, `embed/sdk.ts`, `docs/developers-api.md`
 - `embed.js` runs on other people's pages: no dependencies, under 6 kB gzipped
 - Use `lib/external-feature.ts` before data leaves the app, and `lib/safe.ts` before untrusted text reaches HTML or a link

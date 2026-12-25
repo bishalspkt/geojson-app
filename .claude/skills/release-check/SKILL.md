@@ -17,7 +17,7 @@ npm run size      # initial-load budget (everything before the map draws)
 npm run test:e2e  # browser tests on the production build (about a minute)
 ```
 
-Also eyeball the reported `dist/embed.js` size: ~5 kB raw / ~2 kB gzip. CI enforces a 6 KB gzip ceiling; a jump means a dependency crept into the SDK — investigate.
+Also eyeball the reported `dist/embed.js` size: under 6 kB raw, about 2.4 kB gzipped. CI enforces a 6 KB gzip ceiling; a jump means a dependency crept into the SDK — investigate.
 
 ## 2. Browser checklist (dev server or preview build)
 
