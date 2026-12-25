@@ -557,7 +557,7 @@ Removes a previously-registered listener for the exact `cb` reference.
 | `load` | _(none)_ | Once, when the iframe's MapLibre map emits `load`. |
 | `move` | `{ center, zoom, bearing, pitch }` | While the camera is animating or being dragged. Throttled to ~60 fps via `requestAnimationFrame`. |
 | `moveend` | `{ center, zoom, bearing, pitch, bounds }` | Once the camera settles. `bounds` is `[[lng, lat], [lng, lat]]`. |
-| `click` | `{ lngLat, features }` | On a map click. `features` lists overlay features (uploaded GeoJSON + `addLayer` layers, **basemap features excluded**). Each is a standard GeoJSON `Feature` with `geometry` and `properties` — your properties as loaded; the app's internal `_`-prefixed bookkeeping keys are never included. |
+| `click` | `{ lngLat, features }` | On a map click. `features` lists overlay features (uploaded GeoJSON + `addLayer` layers, **basemap features excluded**). Each feature is listed once, topmost first, as a standard GeoJSON `Feature` with the `geometry`, `properties` and `id` (additive; only if yours had one) it was loaded with; the app's internal `_`-prefixed bookkeeping keys are never included. The whole geometry is sent with every click, so keep very detailed shapes simplified. |
 | `theme:change` | `{ theme }` | After `setTheme` succeeds. |
 | `projection:change` | `{ projection }` | After `setProjection` succeeds. |
 | `error` | `{ code, message, where }` | A command failed. `where` is the method name. |

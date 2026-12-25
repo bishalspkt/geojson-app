@@ -44,6 +44,7 @@ Analysis features for time-varying, terrain-heavy data; a faster, redesigned and
 - A chapter opened from a link over 3D terrain lands at its intended zoom (MapLibre re-derives the zoom from the camera altitude when terrain heights arrive mid-flight; still needed on 6.11).
 - COG tiles that are cancelled mid-read no longer leave unhandled promise rejections (geotiff's shared block cache).
 - Marker icons (`marker-symbol`) now appear on the compare map and after theme swaps (a shared "already loaded" cache skipped adding them to new maps).
+- Embed `click` events list each feature once, with the geometry, properties and `id` it was loaded with, instead of the pieces drawn on each map tile. "Copy as GeoJSON" includes the feature's `id` too.
 - "Measure Distance" is no longer offered in embeds, where its result was not shown and the tool could not be left.
 
 ## 2.0.0 — 2026-07-04

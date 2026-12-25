@@ -129,7 +129,7 @@ type EmbedInstance = {
 | `load` | _none_ | Fires once when the map is initialised. |
 | `move` | `{ center, zoom, bearing, pitch }` | Throttled to ~60fps. |
 | `moveend` | `{ center, zoom, bearing, pitch, bounds }` | Fires after camera settles. |
-| `click` | `{ lngLat, features }` | `features` are the GeoJSON features at the click point (basemap excluded). |
+| `click` | `{ lngLat, features }` | `features` are the GeoJSON features at the click point as you loaded them, each once (basemap excluded). |
 | `theme:change` | `{ theme }` | Fires when the active theme changes. |
 | `projection:change` | `{ projection }` | Fires when the active projection changes. |
 | `error` | `{ code, message, where }` | Fires for failed commands. |

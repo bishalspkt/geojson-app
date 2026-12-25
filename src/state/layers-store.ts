@@ -110,7 +110,12 @@ function identify(feature: Feature, fid: FeatureId): IdentifiedFeature {
 function buildLayer(data: GeoJsonInput, opts: AddLayerOptions): DataLayer {
   const id = opts.layerId ?? newLayerId();
   let seq = 0;
-  const features = toFeatureArray(data).map((f) => identify(f, `${id}/${seq++}`));
+  const features = toFeatureArray(data).map((f) => {
+    const identified = identify(f, `${id}/${seq++}`);
+    // `id` is the app's now; the data's own id leaves the app again through externalFeature().
+    if (typeof f.id === 'string' || typeof f.id === 'number') identified.properties._sourceId = f.id;
+    return identified;
+  });
   return {
     id,
     name: opts.name ?? id,
