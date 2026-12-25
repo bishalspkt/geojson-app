@@ -40,7 +40,7 @@ map.isStyleLoaded(); map.loaded();
 | Embed command `method_failed` | `error.message` | Executor validation message — arg shape is wrong; compare with `docs/developers-api.md`. |
 | Map never draws in a production build | Network: `/vendor/maplibre-gl@<v>/maplibre-gl-worker.mjs` | MapLibre 6 loads its worker next to its own module. Production serves it from `dist/vendor/` (`vite.config.ts` `maplibreVendor`); dev points `setWorkerUrl` at `node_modules` (`core/maplibre-setup.ts`). A CSP change that drops `worker-src 'self' blob:` also breaks it. |
 | Imagery / terrain / chase camera does nothing | a `failed to load a map module` console error | These bindings load their code on first use (`core/lazy.ts`); a failed chunk (offline, stale deploy) is logged and retried on the next demand. |
-| Console: `Refused to load/execute …` | `public/_headers` CSP | A new script host must be added to `script-src`; data/imagery hosts are already open (`https:`). |
+| Console: `Refused to load/execute …` | the CSP in `vercel.json` | A new script host must be added to `script-src`; data/imagery hosts are already open (`https:`). |
 
 ## Preview-tool quirk (Claude Code verification)
 
