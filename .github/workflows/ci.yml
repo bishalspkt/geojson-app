@@ -21,11 +21,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # Refuses a pull request that adds a package with a known vulnerability.
+      # Refuses a pull request that adds a package with a known high or critical
+      # vulnerability, build and test tools included.
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         if: github.event_name == 'pull_request'
         with:
           fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

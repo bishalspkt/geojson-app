@@ -11,7 +11,7 @@ const MAPLIBRE = {
   message: 'Only map-runtime.ts and lazily loaded modules may load MapLibre; use `import type` so the page shell stays small.',
 }
 const REACT = { regex: '^react(-dom)?(/|$)', message: 'core/ and state/ stay free of React.' }
-const layer = (folders, message) => ({ regex: `^@/(${folders.join('|')})(/|$)`, message })
+const layer = (folders, message) => ({ regex: `^(@/|(\\.\\.?/)+)(${folders.join('|')})(/|$)`, message })
 const CORE = [REACT, layer(['app', 'components', 'extensions', 'features', 'integrations', 'stories'], 'core/ only knows state/, style/, lib/ and types.')]
 const imports = (patterns = [], paths = [MAPLIBRE]) => ({
   '@typescript-eslint/no-restricted-imports': ['error', { paths, patterns }],

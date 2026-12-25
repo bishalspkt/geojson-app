@@ -17,7 +17,10 @@ updates:
         update-types: [minor, patch]
         exclude-patterns: [maplibre-gl]
     ignore:
-      # Follows the Node version in .nvmrc, not the newest one.
+      # Draws no points on a globe with terrain; 6.23.1 fixes it.
+      - dependency-name: maplibre-gl
+        versions: ['6.23.0']
+      # Follows the oldest Node version in `engines`, not the newest one.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
 

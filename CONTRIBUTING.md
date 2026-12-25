@@ -27,9 +27,9 @@ npm run test:e2e   # Playwright smoke tests of the build in Chrome (after build)
 
 CI runs the same gates plus the embed-size guard on every push/PR (`.github/workflows/ci.yml`).
 
-**Imports between layers** (`core/` without React, `state/` at the bottom, MapLibre loaded lazily) are lint errors; the rules are in `eslint.config.js`.
+**Imports between layers** (`core/` without React, `state/` at the bottom, no direct MapLibre imports outside the lazy modules) are lint errors; the rules are in `eslint.config.js`. `npm run size` fails if the map ends up in the page shell another way.
 
-**Dependencies**: Dependabot opens grouped updates weekly, a week after release at the earliest, and `.npmrc` holds `npm install` to the same wait. For an urgent security fix, run `npm install <package> --min-release-age=0`. MapLibre always comes as its own pull request: look at a story with 3D terrain, on the globe too, before merging it.
+**Dependencies**: Dependabot opens grouped updates weekly, a week after release at the earliest, and the `.npmrc` files hold `npm install` to the same wait. It skips the two TypeScript entries in `package.json` because they are aliases (`npm:…`): update those by hand. For an urgent security fix, run `npm install <package> --min-release-age=0`. MapLibre always comes as its own pull request: look at a story with 3D terrain, on the globe too, before merging it.
 
 **Testing**: unit tests live next to their modules (`*.test.ts`) and run in Node with no mocks — the `core/`/`state/`/`integrations/` layers are framework-free by design. New store logic, executor commands, and source providers should land with tests (`npm run test:watch` reruns them as you type).
 
