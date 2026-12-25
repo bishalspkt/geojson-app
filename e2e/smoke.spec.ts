@@ -79,9 +79,13 @@ test('lists, hides and shows a layer from the Layers panel', async ({ page }) =>
   await expect(row).toHaveAttribute('aria-pressed', 'true');
 
   await panel.getByRole('button', { name: 'Hide feature' }).click();
-  await rightClickMapCentre(page, 'Add Marker');
-  await expect(page.getByRole('menuitem', { name: 'Zoom to Feature' })).toHaveCount(0);
-  await closeMenu(page);
+  // The map redraws a moment after the click, so ask it more than once.
+  await expect(async () => {
+    await rightClickMapCentre(page, 'Add Marker');
+    const hits = await page.getByRole('menuitem', { name: 'Zoom to Feature' }).count();
+    await closeMenu(page);
+    expect(hits).toBe(0);
+  }).toPass({ timeout: 20_000 });
   await panel.getByRole('button', { name: 'Show feature' }).click();
   await rightClickMapCentre(page, 'Zoom to Feature');
 });
