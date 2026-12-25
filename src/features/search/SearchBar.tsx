@@ -6,19 +6,9 @@ import { useUiStore } from '@/state/ui-store';
 import { getMap } from '@/state/map-store';
 import { track } from '@/lib/analytics';
 import { useSearch } from './use-search';
-import type { PhotonFeature, PhotonProperties } from './photon';
+import { formatResult, placeName, type PhotonFeature, type PhotonProperties } from './photon';
 
 const SEARCH_LAYER_NAME = 'Search results';
-
-function formatResult(props: PhotonProperties): { primary: string; secondary: string } {
-  const primary = props.name;
-  const parts: string[] = [];
-  if (props.city && props.city !== props.name) parts.push(props.city);
-  if (props.county && props.county !== props.city) parts.push(props.county);
-  if (props.state) parts.push(props.state);
-  if (props.country) parts.push(props.country);
-  return { primary, secondary: parts.join(', ') };
-}
 
 function getTypeLabel(props: PhotonProperties): string {
   const map: Record<string, string> = {
@@ -67,7 +57,7 @@ function photonToGeoJsonFeature(pf: PhotonFeature): Feature {
 
   const baseProperties: Record<string, unknown> = {
     _search_result: true,
-    name: props.name,
+    name: placeName(props),
     osm_id: props.osm_id,
     osm_type: props.osm_type,
     osm_key: props.osm_key,
@@ -208,7 +198,7 @@ function ResultsList({
 }
 
 export default function SearchBar() {
-  const { query, results, isLoading, search, clear } = useSearch();
+  const { query, results, isLoading, search, searchNow, clear } = useSearch();
   const layers = useLayersStore((s) => s.layers);
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -308,6 +298,11 @@ export default function SearchBar() {
         e.preventDefault();
         if (activeIndex >= 0 && activeIndex < results.length) {
           selectResult(results[activeIndex]);
+        } else if (isLoading) {
+          // The list still shows the previous query's results: take the first of this one's.
+          void searchNow(query).then((found) => found?.[0] && selectResult(found[0]));
+        } else if (results.length > 0) {
+          selectResult(results[0]);
         }
         break;
       case 'Escape':

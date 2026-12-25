@@ -50,6 +50,7 @@ Analysis features for time-varying, terrain-heavy data; a faster, redesigned and
 - Closing a story, or importing over it, removes `?story=` and `&chapter=` from the address bar, so a reload no longer reopens it.
 - "Clear all" in the Layers panel keeps the layers of an open story.
 - If another story fails to open, the open one stays readable and a message says why; a story that loads slowly no longer wipes a newer one.
+- Address results in search show the street, number and district, and Enter picks the first result.
 
 ## 2.0.0 — 2026-07-04
 
