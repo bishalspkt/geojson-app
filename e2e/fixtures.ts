@@ -3,7 +3,7 @@ import { test as base, expect, type Page, type Request, type Route } from '@play
 import { SLOW } from './slow';
 
 /** A solid-colour RGB PNG. (128,0,0) decodes to 0 m in the Terrarium elevation encoding. */
-function solidPng(size: number, rgb: [number, number, number]): Buffer {
+export function solidPng(size: number, rgb: [number, number, number]): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
     const out = Buffer.alloc(body.length + 8);
