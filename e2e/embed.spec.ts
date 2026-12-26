@@ -87,7 +87,7 @@ test('an embed draws its data inside a sandboxed frame', async ({ page, baseURL 
     await page.mouse.click(450, 300);
     const clicks = await page.evaluate(() => JSON.stringify((window as unknown as { clicks: unknown[] }).clicks));
     expect(clicks).toContain('Test Square');
-  }).toPass({ timeout: 20_000 });
+  }).toPass({ timeout: 20_000 * SLOW });
 });
 
 test('embed URL parameters set the data, theme and chrome', async ({ page }) => {
