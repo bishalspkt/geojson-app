@@ -18,8 +18,9 @@ export default defineConfig({
   forbidOnly: CI,
   // No retries: a flaky smoke test is a bug to fix, not to hide.
   retries: 0,
-  timeout: 40_000,
-  expect: { timeout: 10_000 },
+  // CI draws the map without a graphics card, two tests at a time: opening a story has taken from 5 to 33 seconds there.
+  timeout: CI ? 90_000 : 40_000,
+  expect: { timeout: CI ? 30_000 : 10_000 },
   reporter: CI ? [['github'], ['list']] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
