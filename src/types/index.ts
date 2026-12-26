@@ -3,7 +3,6 @@ export type {
   LayerId,
   LayerOrigin,
   DataLayer,
-  GeoJsonPrimaryFeatureTypes,
   GeometryCategory,
   IdentifiedFeature,
   LayerDisplay,
@@ -33,13 +32,9 @@ export type {
   MapSettings,
 } from './map';
 
-export { MAP_THEMES } from './map';
+export { MAP_THEMES, MAP_PROJECTIONS } from './map';
 
-export type {
-  PanelType,
-  PanelStatus,
-  PanelProps,
-} from './panels';
+export type { PanelType } from './panels';
 
 export type {
   StoryDocument,

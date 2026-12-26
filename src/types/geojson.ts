@@ -11,14 +11,6 @@ export type LayerId = string;
 /** Where a layer came from. Drives default naming, analytics, and edit rules. */
 export type LayerOrigin = 'upload' | 'url' | 'paste' | 'sample' | 'search' | 'sdk' | 'draw' | 'story';
 
-export type GeoJsonPrimaryFeatureTypes =
-  | 'Point'
-  | 'LineString'
-  | 'Polygon'
-  | 'MultiPoint'
-  | 'MultiLineString'
-  | 'MultiPolygon';
-
 export type GeometryCategory = 'point' | 'line' | 'polygon';
 
 export interface IdentifiedFeature extends Feature {

@@ -25,6 +25,7 @@ export type MapTheme = 'light' | 'dark' | 'white' | 'grayscale' | 'black';
 export type MapProjection = 'mercator' | 'globe';
 
 export const MAP_THEMES: MapTheme[] = ['light', 'dark', 'white', 'grayscale', 'black'];
+export const MAP_PROJECTIONS: MapProjection[] = ['mercator', 'globe'];
 
 export type MapSettings = {
   theme: MapTheme;

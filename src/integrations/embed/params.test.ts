@@ -47,14 +47,12 @@ describe('parseEmbedParams', () => {
     expect(parseEmbedParams('?embed=1&center=190,90').center).toEqual([190, 90]);
   });
 
-  it('maps legacy controls=true to chrome=full and keeps the alias in sync', () => {
+  it('maps legacy controls=true to chrome=full', () => {
     const config = parseEmbedParams('?embed=1&controls=true');
     expect(config.chrome).toBe('full');
-    expect(config.controls).toBe(true);
 
     const explicit = parseEmbedParams('?embed=1&controls=true&chrome=minimal');
     expect(explicit.chrome).toBe('minimal'); // chrome wins over legacy flag
-    expect(explicit.controls).toBe(false);
   });
 
   it('defaults attribution to compact only for chrome=none', () => {

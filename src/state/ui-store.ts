@@ -31,7 +31,6 @@ export interface UiState {
   hover: { featureId: FeatureId; x: number; y: number } | null;
 
   setActivePanel(panel: PanelType | null): void;
-  togglePanel(panel: PanelType): void;
   /** Ask the camera engine to move; returns the request's `seq`. */
   requestFocus(target: MapFocusTarget): number;
   markFocusSettled(seq: number): void;
@@ -52,8 +51,6 @@ export const useUiStore = create<UiState>()(
     hover: null,
 
     setActivePanel: (panel) => set({ activePanel: panel }),
-    togglePanel: (panel) =>
-      set((state) => ({ activePanel: state.activePanel === panel ? null : panel })),
     requestFocus: (target) => {
       const seq = nextFocusSeq++;
       set({ focusRequest: { seq, target } });

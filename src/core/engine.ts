@@ -12,17 +12,11 @@ import { bindCamera } from './bindings/camera';
 import { bindPointer, type PointerBindingOptions } from './bindings/pointer';
 import type { EngineBinding } from './bindings/types';
 
-export { CONTEXT_MENU_EVENT } from './bindings/pointer';
-export type { MapContextMenuContext } from './bindings/pointer';
-export { currentRenderTime, derivedTimeExtent } from './time/render-time';
-
 export interface MapEngineOptions extends Omit<PointerBindingOptions, 'isEmbed'> {
   embedEnabled: boolean;
   /** The theme of the style the map was built with. */
   theme: MapTheme;
 }
-
-export { isDarkTheme };
 
 /**
  * Binds the zustand stores to a live MapLibre map. Each concern is an

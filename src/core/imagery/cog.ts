@@ -1,5 +1,5 @@
 import * as maplibregl from 'maplibre-gl';
-import type { GeoTIFF, GeoTIFFImage, Pool } from 'geotiff';
+import type { GeoTIFFImage, Pool } from 'geotiff';
 
 /**
  * Cloud-optimised GeoTIFF imagery streamed straight from its host.
@@ -103,14 +103,12 @@ export function projectorFor(epsg: number): Projector | null {
 // --- COG access --------------------------------------------------------------
 
 interface CogInfo {
-  tiff: GeoTIFF;
   levels: { image: GeoTIFFImage; width: number; height: number; resX: number; resY: number }[];
   originX: number;
   originY: number;
   project: Projector;
   /** Full-resolution pixel size in metres (approximate for geographic CRSs). */
   metres: number;
-  geographic: boolean;
 }
 
 let geotiffModule: Promise<typeof import('geotiff')> | null = null;
@@ -156,7 +154,7 @@ async function openCog(url: string): Promise<CogInfo> {
   }
   const geographic = epsg === 4326 || epsg === 4979;
   const metres = geographic ? Math.abs(resX) * 111_320 * Math.cos((originY * Math.PI) / 180) : Math.abs(resX);
-  return { tiff, levels, originX, originY, project, metres, geographic };
+  return { levels, originX, originY, project, metres };
 }
 
 function cogInfo(url: string): Promise<CogInfo> {

@@ -1,4 +1,4 @@
-import { MAP_THEMES, MapProjection, MapTheme } from '@/types';
+import { MAP_PROJECTIONS, MAP_THEMES, MapProjection, MapTheme } from '@/types';
 
 export type EmbedChrome = 'full' | 'minimal' | 'none';
 export type EmbedAttribution = 'visible' | 'compact';
@@ -15,13 +15,10 @@ export interface EmbedConfig {
   /** `?chapter=<index|id>` — initial story chapter. */
   storyChapter: string | null;
   interactive: boolean;
-  /** Legacy alias: true ≡ chrome === 'full'. */
-  controls: boolean;
   chrome: EmbedChrome;
   attribution: EmbedAttribution;
 }
 
-const VALID_PROJECTIONS: MapProjection[] = ['mercator', 'globe'];
 const VALID_CHROME: EmbedChrome[] = ['full', 'minimal', 'none'];
 const VALID_ATTRIBUTION: EmbedAttribution[] = ['visible', 'compact'];
 
@@ -52,7 +49,6 @@ export function parseEmbedParams(search: string = window.location.search): Embed
       storyUrl,
       storyChapter,
       interactive: true,
-      controls: true,
       chrome: 'full',
       attribution: 'visible',
     };
@@ -84,7 +80,7 @@ export function parseEmbedParams(search: string = window.location.search): Embed
 
   let projection: MapProjection = 'mercator';
   const projParam = params.get('projection');
-  if (projParam && VALID_PROJECTIONS.includes(projParam as MapProjection)) {
+  if (projParam && MAP_PROJECTIONS.includes(projParam as MapProjection)) {
     projection = projParam as MapProjection;
   }
 
@@ -101,7 +97,6 @@ export function parseEmbedParams(search: string = window.location.search): Embed
   } else {
     chrome = legacyControls ? 'full' : 'minimal';
   }
-  const controls = chrome === 'full';
 
   let attribution: EmbedAttribution = 'visible';
   const attrParam = params.get('attribution');
@@ -121,7 +116,6 @@ export function parseEmbedParams(search: string = window.location.search): Embed
     storyUrl,
     storyChapter,
     interactive,
-    controls,
     chrome,
     attribution,
   };

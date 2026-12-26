@@ -319,13 +319,6 @@ export function partialTrack(part: TrackPart, t: number): { coords: Position[]; 
   return { coords: [...coords.slice(0, lo + 1), head], head, done: false };
 }
 
-/** True when a feature interval should be drawn at time `t` (cumulative or sliding window). */
-export function isActiveAt(interval: TimeExtent, t: number, windowMs: number | null): boolean {
-  if (interval[0] > t) return false;
-  if (windowMs === null) return true;
-  return interval[1] >= t - windowMs;
-}
-
 const DEFAULT_STEP_MINUTES: Record<ImageryTimeConfig['format'], number> = {
   datetime: 30,
   date: 1440,

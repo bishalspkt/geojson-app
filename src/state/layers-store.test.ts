@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Feature, FeatureCollection } from 'geojson';
 import {
   allFeatures,
-  combinedCollection,
   findFeature,
   resetLayerIdCounter,
   selectedFeature,
@@ -201,14 +200,12 @@ describe('selection and visibility', () => {
 });
 
 describe('helpers', () => {
-  it('allFeatures / combinedCollection / selectedFeature', () => {
+  it('allFeatures / selectedFeature', () => {
     const store = useLayersStore.getState();
     store.addLayer(fc(point('a')));
     store.addLayer(fc(point('b'), point('c')));
     const state = useLayersStore.getState();
     expect(allFeatures(state.layers)).toHaveLength(3);
-    const combined = combinedCollection(state.layers);
-    expect(combined.type).toBe('FeatureCollection');
 
     const fid = state.layers[1].features[1].id;
     state.selectFeature(fid);

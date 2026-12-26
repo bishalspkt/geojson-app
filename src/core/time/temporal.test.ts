@@ -4,7 +4,6 @@ import {
   detectTemporalConfig,
   featureInterval,
   imageryTimeParam,
-  isActiveAt,
   layerTimeExtent,
   parseTime,
   partialTrack,
@@ -84,13 +83,6 @@ describe('feature intervals and extents', () => {
     expect(layerTimeExtent({ features, temporal: undefined })).toBeNull();
     expect(unionExtents([null, [5, 10], [1, 7]])).toEqual([1, 10]);
     expect(unionExtents([null])).toBeNull();
-  });
-
-  it('isActiveAt handles cumulative and sliding windows', () => {
-    expect(isActiveAt([10, 10], 5, null)).toBe(false);
-    expect(isActiveAt([10, 10], 50, null)).toBe(true);
-    expect(isActiveAt([10, 10], 50, 20)).toBe(false);
-    expect(isActiveAt([10, 40], 50, 20)).toBe(true);
   });
 });
 

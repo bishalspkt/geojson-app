@@ -73,7 +73,6 @@ export interface TimeState {
   togglePlay(): void;
   setSpeed(speed: number): void;
   setWindow(ms: number | null): void;
-  setLoop(loop: boolean): void;
   setPace(pace: number): void;
   /** Advance playback by a real-time delta (ms). No-op unless playing. */
   tick(realDeltaMs: number): void;
@@ -170,7 +169,6 @@ export const useTimeStore = create<TimeState>()(
       togglePlay: () => (get().playing ? get().pause() : get().play()),
       setSpeed: (speed) => set({ speed: speed > 0 ? speed : 1 }),
       setWindow: (ms) => set({ window: ms !== null && ms > 0 ? ms : null }),
-      setLoop: (loop) => set({ loop }),
       setPace: (pace) => {
         const p = Number.isFinite(pace) ? Math.min(1, Math.max(0.01, pace)) : 1;
         if (p !== get().pace) set({ pace: p });

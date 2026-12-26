@@ -7,7 +7,6 @@ export interface PhotonProperties {
   /** Missing for street addresses. */
   name?: string;
   country?: string;
-  countrycode?: string;
   state?: string;
   county?: string;
   city?: string;

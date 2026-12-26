@@ -47,8 +47,6 @@ export interface LayerRenderer {
   sync(layers: DataLayer[], hiddenFeatureIds: Set<FeatureId>): void;
   /** Apply the timeline instant to temporal layers (null = timeline off). */
   setTime(time: RenderTime | null): void;
-  /** Re-stack all rendered data layers into store order (bottom → top). */
-  restack(): void;
   /** Forget everything previously rendered (call after a basemap style swap). */
   reset(): void;
   destroy(): void;
@@ -133,7 +131,6 @@ export function createLayerRenderer(map: maplibregl.Map, options: LayerRendererO
   const renderer: LayerRenderer = {
     sync,
     setTime,
-    restack,
     reset() {
       rendered.clear();
       order = [];
@@ -523,6 +520,7 @@ export function createLayerRenderer(map: maplibregl.Map, options: LayerRendererO
     }
   }
 
+  /** Re-stack all rendered data layers into store order (bottom → top). */
   function restack() {
     for (const layerId of order) {
       for (const id of allDataLayerIds(layerId)) {

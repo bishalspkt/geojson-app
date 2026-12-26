@@ -1,6 +1,7 @@
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { layers as protomapsLayers, namedFlavor } from '@protomaps/basemaps';
 import { MapTheme } from '@/types';
+import { isDarkTheme } from './theme';
 
 /** Default tile endpoint — a PMTiles archive behind a Cloudflare Worker. */
 export const DEFAULT_TILES_URL = 'https://tiles.geojson.app/20260308.json';
@@ -19,7 +20,7 @@ export interface BasemapOptions {
  * boundaries and population-aware city label sizing.
  */
 function customizeBaseLayers(baseLayers: LayerSpecification[], theme: MapTheme): LayerSpecification[] {
-  const isDark = theme === 'dark' || theme === 'black';
+  const isDark = isDarkTheme(theme);
   const boundaryColor = isDark ? '#9ca3af' : '#6b7280';
   const subBoundaryColor = isDark ? '#6b7280' : '#9ca3af';
   const cityColor = isDark ? '#d1d5db' : '#374151';

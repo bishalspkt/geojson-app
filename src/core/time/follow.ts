@@ -17,7 +17,7 @@ import {
   toMercator,
   type MeasuredTrack,
 } from './chase';
-import { partialTrack, trackParts, TrackPart } from './temporal';
+import { trackParts } from './temporal';
 
 const toRad = (d: number) => (d * Math.PI) / 180;
 const toDeg = (r: number) => (r * 180) / Math.PI;
@@ -52,19 +52,6 @@ export function offsetPosition(origin: Position, meters: number, bearing: number
 /** Camera-to-centre distance in metres for a MapLibre view at `zoom` over latitude `lat`. */
 export function cameraDistanceMeters(cameraToCenterPx: number, zoom: number, lat: number): number {
   return (cameraToCenterPx / (512 * 2 ** zoom)) * EARTH_CIRCUMFERENCE * Math.cos(toRad(lat));
-}
-
-/** Head position and travel direction of the first active track part at `t`. */
-export function trackHead(parts: TrackPart[], t: number, lookBackMs: number): { head: Position; bearing: number | null } | null {
-  for (const part of parts) {
-    const now = partialTrack(part, t);
-    if (!now || now.done) continue;
-    const before = partialTrack(part, t - lookBackMs);
-    const from = before ? before.head : part.coords[0];
-    const moved = Math.abs(from[0] - now.head[0]) + Math.abs(from[1] - now.head[1]) > 1e-7;
-    return { head: now.head, bearing: moved ? bearingBetween(from, now.head) : null };
-  }
-  return null;
 }
 
 /** Rendered terrain for sight-line checks: heights already include exaggeration. */
@@ -447,10 +434,6 @@ export function createTrackFollower(map: maplibregl.Map, options: TrackFollowerO
         sampler.prefetch(tracks.flatMap((tr) => tr.coords), marginKm);
       }
       if (next.playing && !suspended) ensureRunning();
-    },
-    /** True while the rig is driving the camera. */
-    isActive() {
-      return raf !== 0;
     },
     destroy() {
       halt(false);
