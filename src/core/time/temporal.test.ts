@@ -179,6 +179,9 @@ describe('epoch milliseconds around 1970', () => {
         expect(featureInterval(pt({ time: times[0] }), cfg)?.[0]).toBe(times[0]);
       }
     }
+    // A date before 1970 settles it, however recent the rest is.
+    const old = ['1969-12-01', '2015-04-25', '2015-05-12'].map((date) => Date.parse(date));
+    expect(extentOf(old.map((time) => pt({ time })))).toEqual([old[0], old[2]]);
   });
 
   it('do not turn a stray value in seconds, or a stray small number, into 1970', () => {
