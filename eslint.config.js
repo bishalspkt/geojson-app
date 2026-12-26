@@ -15,6 +15,11 @@ const layer = (folders, message) => ({ regex: `^(@/|(\\.\\.?/)+)(${folders.join(
 const CORE = [REACT, layer(['app', 'components', 'extensions', 'features', 'integrations', 'stories'], 'core/ only knows state/, style/, lib/ and types.')]
 const imports = (patterns = [], paths = [MAPLIBRE]) => ({
   '@typescript-eslint/no-restricted-imports': ['error', { paths, patterns }],
+  // The same for `import()`, which that rule doesn't look at. (A selector's regular expression can't contain a slash.)
+  'no-restricted-syntax': ['error', ...patterns.map(({ regex, message }) => ({
+    selector: `ImportExpression[source.value=/${regex.replaceAll('/', '\\u002F')}/]`,
+    message,
+  }))],
 })
 
 export default defineConfig(

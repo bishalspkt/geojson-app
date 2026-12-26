@@ -27,8 +27,13 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ESCAPES[c]);
 }
 
-/** Any tag. Each attempt gives up at the next `<`, so time stays proportional to the input however broken it is. */
-const TAG_RE = /<(?:(?:[^<>"']|"[^"<]*"|'[^'<]*')*|[^<>]*)>/g;
+/**
+ * Any tag; `<` followed by a space or digit is text. Quoted values may hold any
+ * character. Time stays proportional to the input however broken it is: an
+ * attempt only gets past another `<` inside quotes, and no two attempts can be
+ * in the same quote at the same place, so at most three overlap.
+ */
+const TAG_RE = /<(?:[^<>"'\s\d](?:[^<>"']|"[^"]*"|'[^']*')*|[^<>]*)>/g;
 const HREF_RE = /\bhref\s*=\s*(["'])(.*?)\1/i;
 
 /** Undo the few entities attribution strings commonly carry, so re-escaping doesn't double them. */

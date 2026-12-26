@@ -84,6 +84,54 @@ describe('overlapping imports', () => {
   });
 });
 
+describe('an import that finishes while a story is opening', () => {
+  /** A story whose document the test answers; `false` once it has failed. */
+  const slowStory = async () => {
+    const opened = loadStory('https://slow.example/story.geojson').then(() => true, () => false);
+    await vi.waitFor(() => expect(answer.has('https://slow.example/story.geojson')).toBe(true));
+    return opened;
+  };
+  const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it.each([['an empty map', false], ['an open story', true]])('is applied over %s when that story fails', async (_, storyOpen) => {
+    if (storyOpen) await openStory();
+    const a = link('a');
+    const opening = Promise.resolve().then(slowStory);
+    await vi.waitFor(() => expect(useStoryStore.getState().status).toBe('loading'));
+    reply('a');
+    await turn();
+    expect(layerNames()).toEqual(storyOpen ? ['Places'] : []); // not before the story's fate is known
+    reply('story', 'gone', 404);
+    await expect(opening).resolves.toBe(false);
+    await expect(a).resolves.toMatchObject({ name: 'a' });
+    expect(layerNames()).toEqual(['a']);
+  });
+
+  it('is dropped when that story opens', async () => {
+    const a = link('a');
+    const opening = Promise.resolve().then(slowStory);
+    await vi.waitFor(() => expect(useStoryStore.getState().status).toBe('loading'));
+    reply('a');
+    await turn();
+    reply('story', { ...STORY, layers: [], chapters: [{ ...STORY.chapters[0], layers: [] }] });
+    await expect(opening).resolves.toBe(true);
+    await expect(a).resolves.toBeNull();
+    expect(useStoryStore.getState().status).toBe('ready');
+    expect(layerNames()).toEqual([]);
+  });
+
+  it('is reported when both fail', async () => {
+    const a = link('a').catch((err: unknown) => err);
+    const opening = Promise.resolve().then(slowStory);
+    await vi.waitFor(() => expect(useStoryStore.getState().status).toBe('loading'));
+    reply('a', '{ not json');
+    await turn();
+    reply('story', 'gone', 404);
+    await opening;
+    await expect(a).resolves.toBeInstanceOf(SyntaxError);
+  });
+});
+
 describe('importing over an open story', () => {
   it('is applied when another story was tried but failed to open', async () => {
     await openStory();

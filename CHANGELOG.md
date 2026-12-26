@@ -7,7 +7,7 @@ Notable changes to geojson.app. Format loosely follows [Keep a Changelog](https:
 Fixes throughout, up-to-date dependencies, less data sent to analytics, and automated checks for all of it. The embed API only gains things.
 
 ### Security and privacy
-- **Analytics no longer receives what people put on the map.** PostHog recorded the screen and clicks, and PostHog and Google Analytics got full addresses, signed `?geojson=` links included. What is sent now: page views, web vitals and a few anonymous events, with addresses cut to origin and path ([list](docs/deployment.md#what-analytics-receives)). Copies of the app on other hostnames no longer report to geojson.app's Google Analytics.
+- **Analytics no longer receives what people put on the map.** PostHog recorded the screen and clicks, and PostHog and Google Analytics got full addresses, signed `?geojson=` links included. What is sent now: page views, web vitals and a few anonymous events, with addresses cut to origin and path ([list](docs/deployment.md#what-analytics-receives)). Links that earlier versions left in visitors' cookies are cut down on their next visit. Copies of the app on other hostnames no longer report to geojson.app's Google Analytics.
 - A crafted `?story=` link can no longer put script into the code the Embed panel generates. Story addresses must be http(s).
 - Broken attribution markup can no longer freeze the tab. Data over 25 MB and story documents over 5 MB are cancelled while downloading, not after.
 - The Content-Security-Policy and other security headers are sent. They were written for Cloudflare Pages, but Vercel serves the site.
@@ -33,7 +33,7 @@ Fixes throughout, up-to-date dependencies, less data sent to analytics, and auto
   - Data across the 180° meridian is framed there, not as the whole world.
   - Geometry collections show all their parts; bare geometries can be imported.
   - Features whose name is a number or an object no longer break the Layers panel, and numeric names show.
-  - When imports overlap, a slow older one no longer replaces newer data. A failed import leaves an open story open.
+  - When imports overlap, a slow older one no longer replaces newer data. A failed import leaves an open story open, and a story that fails to open no longer swallows an import.
 - **Style**: `fill-opacity: 0` and `stroke-opacity: 0` work, and `stroke-opacity` also applies to polygon outlines.
 - **Timeline**: the last event shows at the end; millisecond times around 1970 are read correctly; dates without a time show as that date in every time zone.
 - **Map**: a theme set while the map loads reaches the basemap; the location dot survives a theme change; hiding a layer hides its highlight; the compass points north (it was 45° off).
