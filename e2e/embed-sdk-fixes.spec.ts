@@ -59,6 +59,17 @@ test("another vendor's embed.js later on the page does not become the map's orig
   await expect(page.locator('#map iframe')).toHaveAttribute('src', `${baseURL}/?embed=1`);
 });
 
+test("nor when the SDK is part of the host's own module bundle", async ({ page, baseURL }) => {
+  const sdk = await (await page.request.get(`${baseURL}/embed.js`)).text();
+  await page.route('https://geojson.app/**', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+  await page.route('https://www.instagram.com/**', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  await page.route('https://host.example/assets/app.js', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: `${sdk}\nGeoJSONApp("create", { element: "#map" });` }),
+  );
+  await openHost(page, baseURL, '<script src="https://www.instagram.com/embed.js"></script><script type="module" src="/assets/app.js"></script>');
+  await expect(page.locator('#map iframe')).toHaveAttribute('src', 'https://geojson.app/?embed=1');
+});
+
 test('destroy() rejects commands that were still waiting for the map', async ({ page, baseURL }) => {
   await openHost(page, baseURL);
   const outcome = await page.evaluate(async () => {

@@ -32,7 +32,8 @@ export function pickOrigin(currentSrc: string | null | undefined, moduleSrcs: st
 
 /** The iframe lives on another origin, so relative URLs have to be resolved on the host page. */
 function resolveOnHost(url: string, hostUrl: string): string {
-  if (typeof url !== 'string' || APP_PATH.test(url)) return url; // a URL object, or nothing at all: the app answers for it
+  if ((url as unknown) instanceof URL) return String(url); // postMessage can't carry the object
+  if (typeof url !== 'string' || APP_PATH.test(url)) return url; // nothing at all: the app answers for it
   try {
     return new URL(url, hostUrl).href;
   } catch {
