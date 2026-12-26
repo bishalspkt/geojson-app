@@ -240,15 +240,12 @@ function findKey(features: Feature[], sample: Feature[], candidates: string[]): 
     const key = actual.get(candidate);
     if (!key) continue;
     const epochMs = epochUnit(features, key).ms === true;
-    let present = 0;
-    let parsed = 0;
-    for (const f of sample) {
-      const v = f.properties?.[key];
-      if (v == null || v === '' || isNoTime(v)) continue;
-      present++;
-      if (parseTime(v, epochMs) !== null) parsed++;
-    }
-    if (present >= sample.length * 0.5 && parsed >= present * 0.9) return key;
+    const values = sample.map((f) => f.properties?.[key]).filter((v) => v != null && v !== '');
+    // Among numbers that could be years, a 0 speaks against dates: it is midnight before 1200, or metre 0 before 1000.
+    const maybeYears = values.some((v) => typeof v === 'number' && isYearNumber(v));
+    const present = maybeYears ? values : values.filter((v) => !isNoTime(v));
+    const parsed = present.filter((v) => !isNoTime(v) && parseTime(v, epochMs) !== null);
+    if (present.length >= sample.length * 0.5 && parsed.length >= present.length * 0.9) return key;
   }
   return undefined;
 }
