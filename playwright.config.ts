@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { SLOW } from './e2e/slow';
 
 const PORT = Number(process.env.E2E_PORT ?? 4173);
 const CI = !!process.env.CI;
@@ -18,9 +19,8 @@ export default defineConfig({
   forbidOnly: CI,
   // No retries: a flaky smoke test is a bug to fix, not to hide.
   retries: 0,
-  // CI draws the map without a graphics card, two tests at a time: opening a story has taken from 5 to 33 seconds there.
-  timeout: CI ? 90_000 : 40_000,
-  expect: { timeout: CI ? 30_000 : 10_000 },
+  timeout: 40_000 * SLOW,
+  expect: { timeout: 10_000 * SLOW },
   reporter: CI ? [['github'], ['list']] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
