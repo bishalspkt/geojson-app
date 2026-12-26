@@ -28,10 +28,11 @@ export function escapeHtml(text: string): string {
 }
 
 /**
- * Any tag; `<` followed by a space or digit is text. Quoted values may hold any
- * character. Time stays proportional to the input however broken it is: an
- * attempt only gets past another `<` inside quotes, and no two attempts can be
- * in the same quote at the same place, so at most three overlap.
+ * Any tag. Quoted values may hold any character, unless a space or digit follows
+ * the `<` ("< 5 m"): then it ends at the next `>`, or is text. Time stays
+ * proportional to the input however broken it is: an attempt only gets past
+ * another `<` inside quotes, and no two attempts can be in the same quote at the
+ * same place, so at most three overlap.
  */
 const TAG_RE = /<(?:[^<>"'\s\d](?:[^<>"']|"[^"]*"|'[^']*')*|[^<>]*)>/g;
 const HREF_RE = /\bhref\s*=\s*(["'])(.*?)\1/i;
