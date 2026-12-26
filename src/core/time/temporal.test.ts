@@ -137,6 +137,15 @@ describe('epoch milliseconds around 1970', () => {
     expect(featureInterval(pt({ time: -1 }), cfg!)).toBeNull();
   });
 
+  it('find a field however "no time" is written in it', () => {
+    for (const none of [0, -1, -999, -9999, null, '']) {
+      const events = [none, none, JAN_2020 + 9, JAN_2020 + 9, JAN_2020 + 9].map((end) => pt({ start: JAN_2020, end }));
+      expect(detectTemporalConfig(events)).toMatchObject({ startField: 'start', endField: 'end' });
+      expect(extentOf(events)).toEqual([JAN_2020, JAN_2020 + 9]);
+    }
+    expect(detectTemporalConfig([0, 0, 0].map((time) => pt({ time })))).toBeUndefined();
+  });
+
   it('work for end fields and per-vertex times', () => {
     const events = [[2e8, 5e9], [FEB_1971, JAN_2020], [JAN_2020, JAN_2020 + 1]].map(([start, end]) => pt({ start, end }));
     expect(extentOf(events)).toEqual([2e8, JAN_2020 + 1]);
