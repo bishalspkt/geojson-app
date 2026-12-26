@@ -133,7 +133,8 @@ async function loadPostHog(token: string) {
   // The second import registers the web vitals observers, which PostHog would otherwise fetch as a remote script.
   const [{ default: posthog }] = await Promise.all([import('posthog-js'), import('posthog-js/dist/web-vitals')]);
   posthog.init(token, { ...POSTHOG_OPTIONS, api_host: POSTHOG_HOST });
-  // It stores them when a session starts and when it captures an event.
+  // Older versions left some; it stores more when a session starts and when it captures an event.
+  redactStored(posthog);
   posthog.onSessionId(() => redactStored(posthog));
   posthog.on('eventCaptured', () => redactStored(posthog));
   client = posthog;
