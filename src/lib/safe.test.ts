@@ -36,11 +36,13 @@ describe('sanitizeAttribution', () => {
       `Data: ${nasa} and more`,
     );
     expect(sanitizeAttribution('<A HREF = "https://nasa.gov/" title="a > b"><i>NASA</i></A >')).toBe(nasa);
+    expect(sanitizeAttribution(`<a href="https://nasa.gov/" title="a < b" class='<'>NASA</a>`)).toBe(nasa);
+    expect(sanitizeAttribution(`< 5 m, it's ${nasa}`)).toBe(`&lt; 5 m, it&#39;s ${nasa}`);
     expect(sanitizeAttribution('depth < 5 m & rising')).toBe('depth &lt; 5 m &amp; rising');
   });
 
   it('takes time proportional to the input, however broken the markup', () => {
-    for (const part of ['<a href="', '<a href="x">', "<a href='\"", '<', '<a ', '<a href=', '&amp;<b "']) {
+    for (const part of ['<a href="', '<a href="x">', "<a href='\"", '<', '<a ', '<a href=', '&amp;<b "', `<a'"<a"'`, `<a"'"<a'`]) {
       const hostile = part.repeat(20_000);
       const start = performance.now();
       sanitizeAttribution(hostile);
