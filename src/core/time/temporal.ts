@@ -189,20 +189,24 @@ const COORD_TIME_KEYS = ['coordTimes', 'coordinateProperties.times'];
 const DETECT_SAMPLE = 300;
 
 /**
- * Whether a field's numbers are milliseconds; null when it has none. Most of
- * them decide: one odd value (an "open" end in the year 9999) doesn't.
+ * What a field's numbers are. `ms`: milliseconds; null when it has no numbers.
+ * Most of the different ones decide, so an "open" end in the year 3000 doesn't,
+ * however many features share it. `near1970`: some would be misread as seconds.
  */
-function isEpochMsField(features: Feature[], path: string): boolean | null {
-  let ms = 0;
-  let smaller = 0;
+function epochUnit(features: Feature[], path: string): { ms: boolean | null; near1970: boolean } {
+  const ms = new Set<number>();
+  const smaller = new Set<number>();
+  let near1970 = false;
   const count = (v: unknown): void => {
     if (Array.isArray(v)) v.forEach(count);
     else if (typeof v !== 'number' || !Number.isFinite(v) || isYearNumber(v) || isNoTime(v)) return;
-    else if (Math.abs(v) >= SURELY_MS) ms++;
-    else smaller++;
+    else if (Math.abs(v) >= SURELY_MS) {
+      ms.add(v);
+      if (Math.abs(v) < MAX_EPOCH_SECONDS) near1970 = true;
+    } else smaller.add(v);
   };
   for (const f of features) count(getPropertyPath(f.properties, path));
-  return ms + smaller > 0 ? ms > smaller : null;
+  return { ms: ms.size + smaller.size > 0 ? ms.size > smaller.size : null, near1970 };
 }
 
 function findKey(features: Feature[], sample: Feature[], candidates: string[]): string | undefined {
@@ -217,7 +221,7 @@ function findKey(features: Feature[], sample: Feature[], candidates: string[]): 
   for (const candidate of candidates) {
     const key = actual.get(candidate);
     if (!key) continue;
-    const epochMs = isEpochMsField(features, key) === true;
+    const epochMs = epochUnit(features, key).ms === true;
     let present = 0;
     let parsed = 0;
     for (const f of sample) {
@@ -245,7 +249,7 @@ export function detectTemporalConfig(features: Feature[]): TemporalConfig | unde
   const cfg: TemporalConfig = {};
   const lines = sample.filter((f) => f.geometry?.type === 'LineString' || f.geometry?.type === 'MultiLineString');
   for (const key of COORD_TIME_KEYS) {
-    const epochMs = isEpochMsField(features, key) === true;
+    const epochMs = epochUnit(features, key).ms === true;
     if (lines.some((f) => trackParts(f, key, epochMs) !== null)) {
       cfg.coordTimesField = key;
       break;
@@ -258,11 +262,10 @@ export function detectTemporalConfig(features: Feature[]): TemporalConfig | unde
     if (end) cfg.endField = end;
   }
   if (!cfg.startField && !cfg.coordTimesField) return undefined;
-  // One flag for all fields. If they differ (start in seconds, end in milliseconds), each value is judged by its size.
-  const units = [cfg.startField, cfg.endField, cfg.coordTimesField]
-    .map((field) => (field ? isEpochMsField(features, field) : null))
-    .filter((unit) => unit !== null);
-  if (units.length > 0 && units.every(Boolean)) cfg.epochMs = true;
+  // One flag for all fields, and only for data that needs it. Otherwise (all of it recent, or start in
+  // seconds and end in milliseconds) each value is judged by its size, which also reads a stray one right.
+  const units = [cfg.startField, cfg.endField, cfg.coordTimesField].flatMap((field) => (field ? epochUnit(features, field) : []));
+  if (units.some((unit) => unit.near1970) && units.every((unit) => unit.ms !== false)) cfg.epochMs = true;
 
   const extent = layerTimeExtent({ features, temporal: cfg });
   if (!extent || extent[1] <= extent[0]) return undefined;

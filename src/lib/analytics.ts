@@ -7,7 +7,7 @@
  * feature and dataset names, search text, exact coordinates — or the page's
  * query string (a `?geojson=` link can carry a signed URL). So PostHog's
  * recording and autocapture are off, URLs are cut down before they leave, and
- * Google Analytics sees one page view with a fixed title and address.
+ * Google Analytics sees the page view with a fixed title and address.
  *
  * PostHog needs a token at build time. Google Analytics runs on geojson.app, or
  * wherever `VITE_PUBLIC_GA_ID` is set, and never inside embeds.
@@ -15,7 +15,7 @@
  *   track('timeline_played', { span_ms })   // event names: <noun>_<verb>
  */
 
-import type { CaptureResult, PostHogConfig } from 'posthog-js';
+import type { CaptureResult, PostHog, PostHogConfig } from 'posthog-js';
 import { afterMapIdle } from './after-map-idle';
 
 type Props = Record<string, unknown>;
@@ -108,10 +108,6 @@ export const POSTHOG_OPTIONS: Partial<PostHogConfig> = {
   disable_product_tours: true,
   disable_conversations: true,
   save_campaign_params: false,
-  // PostHog also keeps the entry URL in a cookie for a year: without these, with the data link in it.
-  mask_personal_data_properties: true,
-  custom_personal_data_properties: ['geojson', 'story'],
-  disable_capture_url_hashes: true,
   advanced_disable_flags: true,
   disable_external_dependency_loading: true,
   // Attribution would add the URLs and selectors of the elements involved.
@@ -119,10 +115,26 @@ export const POSTHOG_OPTIONS: Partial<PostHogConfig> = {
   before_send: (event) => event && redactEvent(event, window.location.origin),
 };
 
+/**
+ * PostHog also keeps the entry URL and referrer in the browser, in a cookie for
+ * a year. Cut those down like the events, including what older versions left.
+ */
+function redactStored(posthog: PostHog) {
+  for (const store of [posthog.persistence, posthog.sessionPersistence]) {
+    for (const [key, value] of Object.entries(store?.props ?? {})) {
+      const clean = redact({ [key]: value }, window.location.origin) as Props;
+      if (!(key in clean)) store?.unregister(key);
+      else if (JSON.stringify(clean[key]) !== JSON.stringify(value)) store?.register(clean);
+    }
+  }
+}
+
 async function loadPostHog(token: string) {
   // The second import registers the web vitals observers, which PostHog would otherwise fetch as a remote script.
   const [{ default: posthog }] = await Promise.all([import('posthog-js'), import('posthog-js/dist/web-vitals')]);
   posthog.init(token, { ...POSTHOG_OPTIONS, api_host: POSTHOG_HOST });
+  redactStored(posthog);
+  posthog.on('eventCaptured', () => redactStored(posthog)); // capturing is when it stores them
   client = posthog;
   for (const [event, props] of queue) posthog.capture(event, props);
   queue = [];
