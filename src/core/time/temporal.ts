@@ -18,6 +18,8 @@ const MAX_EPOCH_SECONDS = 1e11;
 const SURELY_MS = 1e10;
 /** What databases write for "no time" (as milliseconds they would be the first moment of 1970). */
 const isNoTime = (value: unknown) => value === 0 || value === -1;
+/** The year 3000 in seconds, or the second before it: "no end" (as milliseconds, a day in 1971). */
+const isOpenEnd = (value: number) => value === 32_503_680_000 || value === 32_503_679_999;
 
 /** `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. */
 const DATE_ONLY_RE = /^\d{4}(-\d{2}){0,2}$/;
@@ -189,24 +191,31 @@ const COORD_TIME_KEYS = ['coordTimes', 'coordinateProperties.times'];
 const DETECT_SAMPLE = 300;
 
 /**
- * What a field's numbers are. `ms`: milliseconds; null when it has no numbers.
- * Most of the different ones decide, so an "open" end in the year 3000 doesn't,
- * however many features share it. `near1970`: some would be misread as seconds.
+ * What a field's numbers are. `ms`: milliseconds, by majority; null when it has
+ * no numbers. `near1970`: dates close to 1970, which are easily misread as
+ * seconds, would fit in: there are some already, or the first date is no
+ * further from 1970 than a few typical gaps between the others.
  */
 function epochUnit(features: Feature[], path: string): { ms: boolean | null; near1970: boolean } {
-  const ms = new Set<number>();
-  const smaller = new Set<number>();
+  let ms = 0;
+  let smaller = 0;
   let near1970 = false;
+  let first = Infinity;
+  let last = -Infinity;
   const count = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(count);
-    else if (typeof v !== 'number' || !Number.isFinite(v) || isYearNumber(v) || isNoTime(v)) return;
-    else if (Math.abs(v) >= SURELY_MS) {
-      ms.add(v);
-      if (Math.abs(v) < MAX_EPOCH_SECONDS) near1970 = true;
-    } else smaller.add(v);
+    if (Array.isArray(v)) return v.forEach(count);
+    if (typeof v !== 'number' || !Number.isFinite(v) || isYearNumber(v) || isNoTime(v) || isOpenEnd(v)) return;
+    const size = Math.abs(v);
+    if (size >= SURELY_MS) {
+      ms++;
+      first = Math.min(first, v);
+      last = Math.max(last, v);
+    } else smaller++;
+    // Negative numbers are never seconds here; the small ones are more likely a -9999 for "no data".
+    if (v <= -MIN_EPOCH_SECONDS || (size >= SURELY_MS && size < MAX_EPOCH_SECONDS)) near1970 = true;
   };
   for (const f of features) count(getPropertyPath(f.properties, path));
-  return { ms: ms.size + smaller.size > 0 ? ms.size > smaller.size : null, near1970 };
+  return { ms: ms + smaller > 0 ? ms > smaller : null, near1970: near1970 || (ms > 1 && first <= (4 * (last - first)) / (ms - 1)) };
 }
 
 function findKey(features: Feature[], sample: Feature[], candidates: string[]): string | undefined {
@@ -262,7 +271,7 @@ export function detectTemporalConfig(features: Feature[]): TemporalConfig | unde
     if (end) cfg.endField = end;
   }
   if (!cfg.startField && !cfg.coordTimesField) return undefined;
-  // One flag for all fields, and only for data that needs it. Otherwise (all of it recent, or start in
+  // One flag for all fields, and only for data that may need it. Otherwise (all of it recent, or start in
   // seconds and end in milliseconds) each value is judged by its size, which also reads a stray one right.
   const units = [cfg.startField, cfg.endField, cfg.coordTimesField].flatMap((field) => (field ? epochUnit(features, field) : []));
   if (units.some((unit) => unit.near1970) && units.every((unit) => unit.ms !== false)) cfg.epochMs = true;
