@@ -1,4 +1,5 @@
 import { colourAt, expect, REMOTE_DATA_URL, SQUARE, test, WATER } from './fixtures';
+import { SLOW } from './slow';
 
 /** A third-party page that loads the SDK exactly as docs/embed.md shows. */
 const HOST_URL = 'https://host.example/';
@@ -62,7 +63,7 @@ test('a third-party page drives the map through embed.js', async ({ page, baseUR
       (window as unknown as { clicks: { features: { properties: Record<string, unknown> }[] }[] }).clicks.find((c) => c.features.length > 0),
     );
     expect(hit?.features[0].properties).toEqual({ name: 'Test Square', status: 'pinned' });
-  }).toPass({ timeout: 20_000 });
+  }).toPass({ timeout: 20_000 * SLOW });
 });
 
 // Some sites show embeds this way. The page then has no origin, so MapLibre can't

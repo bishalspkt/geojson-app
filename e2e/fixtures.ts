@@ -1,5 +1,6 @@
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
-import { test as base, expect, type Page, type Route } from '@playwright/test';
+import { test as base, expect, type Page, type Request, type Route } from '@playwright/test';
+import { SLOW } from './slow';
 
 /** A solid-colour RGB PNG. (128,0,0) decodes to 0 m in the Terrarium elevation encoding. */
 export function solidPng(size: number, rgb: [number, number, number]): Buffer {
@@ -127,13 +128,20 @@ export const test = base.extend({
   page: async ({ page }, runTest) => {
     const problems: string[] = [];
     const unexpected: string[] = [];
+    const cancelled: Request[] = [];
+    page.on('requestfailed', (request) => {
+      if (request.failure()?.errorText === 'net::ERR_ABORTED') cancelled.push(request);
+    });
     page.on('pageerror', (err) => problems.push(`uncaught: ${err.message}`));
     page.on('console', (msg) => {
       if (msg.type() === 'error') problems.push(`console: ${msg.text()} (${msg.location().url})`);
     });
     await stubThirdParties(page, unexpected);
     await runTest(page);
-    expect(problems, 'errors logged by the page').toEqual([]);
+    // Removing an embed that is still loading cancels its requests, and MapLibre may just manage to log that.
+    const ofRemovedFrames = cancelled.filter((request) => !request.isNavigationRequest() && request.frame().isDetached()).map((request) => request.url());
+    const real = problems.filter((text) => !(text.includes('Failed to fetch') && ofRemovedFrames.some((url) => text.includes(url))));
+    expect(real, 'errors logged by the page').toEqual([]);
     expect(unexpected, 'requests to hosts the tests do not know').toEqual([]);
   },
 });
@@ -170,7 +178,7 @@ export async function rightClickMapCentre(page: Page, expectedItem: string) {
   await expect(async () => {
     await closeMenu(page);
     await page.mouse.click(640, 400, { button: 'right' });
-    await expect(menu.getByRole('menuitem', { name: expectedItem })).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 20_000 });
+    await expect(menu.getByRole('menuitem', { name: expectedItem })).toBeVisible({ timeout: 1000 * SLOW });
+  }).toPass({ timeout: 20_000 * SLOW });
   return menu;
 }
