@@ -26,6 +26,12 @@ export function storyRefFor(docUrl: string, origin: string): string {
   return doc.pathname + doc.search;
 }
 
+/** The slug of a built-in story; null for any other document (its URL and title may be private). */
+export function builtInStory(docUrl: string | null, origin: string): string | null {
+  const ref = docUrl ? storyRefFor(docUrl, origin) : '';
+  return isStorySlug(ref) ? ref : null;
+}
+
 /**
  * `/` and `:` are legal in a query string, so a story or data URL in a link
  * can stay readable instead of `%2Fstories%2F…`.

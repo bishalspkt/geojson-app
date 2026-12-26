@@ -4,7 +4,7 @@ import type { Feature } from 'geojson';
 import { findFeature, useLayersStore } from '@/state/layers-store';
 import { useUiStore } from '@/state/ui-store';
 import { getMap } from '@/state/map-store';
-import { track } from '@/lib/analytics';
+import { mapRegion, track } from '@/lib/analytics';
 import { useSearch } from './use-search';
 import type { PhotonFeature, PhotonProperties } from './photon';
 
@@ -251,33 +251,17 @@ export default function SearchBar() {
         activeSearchIdRef.current = fid;
       }
 
-      const props = feature.properties;
-      const [lon, lat] = feature.geometry.coordinates;
-      const center = getMap()?.getCenter();
       track('search_result_selected', {
-        search_term: query,
-        result_name: props.name,
-        result_lat: lat,
-        result_lng: lon,
-        result_type: props.type,
-        osm_key: props.osm_key,
-        osm_value: props.osm_value,
-        osm_type: props.osm_type,
-        osm_id: props.osm_id,
-        country: props.country ?? null,
-        state: props.state ?? null,
-        county: props.county ?? null,
-        city: props.city ?? null,
-        postcode: props.postcode ?? null,
-        map_center_lat: center?.lat ?? null,
-        map_center_lng: center?.lng ?? null,
+        result_type: feature.properties.type,
+        osm_key: feature.properties.osm_key,
+        ...mapRegion(getMap()?.getCenter()),
       });
 
       setIsOpen(false);
       setIsExpanded(false);
       inputRef.current?.blur();
     },
-    [query],
+    [],
   );
 
   const closeMobileSearch = useCallback(() => {
