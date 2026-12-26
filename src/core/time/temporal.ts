@@ -244,9 +244,9 @@ function findKey(features: Feature[], sample: Feature[], candidates: string[]): 
     let parsed = 0;
     for (const f of sample) {
       const v = f.properties?.[key];
-      if (v == null || v === '') continue;
+      if (v == null || v === '' || isNoTime(v)) continue;
       present++;
-      if (!isNoTime(v) && parseTime(v, epochMs) !== null) parsed++;
+      if (parseTime(v, epochMs) !== null) parsed++;
     }
     if (present >= sample.length * 0.5 && parsed >= present * 0.9) return key;
   }
