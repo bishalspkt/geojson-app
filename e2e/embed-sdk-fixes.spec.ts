@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, SQUARE, test } from './fixtures';
+import { SLOW } from './slow';
 
 const HOST_URL = 'https://host.example/blog/post.html';
 const CORS = { 'access-control-allow-origin': '*' };
@@ -119,10 +120,10 @@ test('loadStory() resolves its URL against the host page', async ({ page, baseUR
   const outcome = await page.evaluate(async () => {
     const map = (window as unknown as Host).GeoJSONApp('create', { element: '#map' });
     await map.ready();
-    const missing = await map.loadStory(undefined).then(() => 'resolved', () => 'rejected');
+    const missing = await map.loadStory(undefined).then(() => 'resolved', (error: { code: string }) => error.code);
     return [missing, await map.loadStory('trip/story.json')];
   });
-  expect(outcome).toEqual(['rejected', expect.objectContaining({ title: 'Host story' })]);
+  expect(outcome).toEqual(['method_failed', expect.objectContaining({ title: 'Host story' })]);
 });
 
 test('width and height options size the iframe; without them it fills its container', async ({ page, baseURL }) => {
@@ -208,10 +209,10 @@ test('click events carry each feature once, as loaded, and a default embed canno
     await expect(async () => {
       await page.evaluate(() => ((window as unknown as { clicks: unknown[] }).clicks = []));
       await page.mouse.click(box.x + x, box.y + y);
-      await page.waitForFunction(() => (window as unknown as { clicks: unknown[] }).clicks.length > 0, null, { timeout: 1000 });
+      await page.waitForFunction(() => (window as unknown as { clicks: unknown[] }).clicks.length > 0, null, { timeout: 1000 * SLOW });
       features = await page.evaluate(() => (window as unknown as { clicks: { features: unknown[] }[] }).clicks[0].features);
       expect(features.length).toBeGreaterThanOrEqual(count);
-    }).toPass({ timeout: 20_000 });
+    }).toPass({ timeout: 20_000 * SLOW });
     return features;
   };
 
@@ -221,7 +222,7 @@ test('click events carry each feature once, as loaded, and a default embed canno
   const menu = page.frameLocator('#map iframe').getByRole('menu');
   await expect(async () => {
     await page.mouse.click(box.x + 700, box.y + 200, { button: 'right' });
-    await expect(menu.getByRole('menuitem', { name: 'View Properties' })).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 20_000 });
+    await expect(menu.getByRole('menuitem', { name: 'View Properties' })).toBeVisible({ timeout: 1000 * SLOW });
+  }).toPass({ timeout: 20_000 * SLOW });
   await expect(menu.getByRole('menuitem', { name: 'Measure Distance' })).toHaveCount(0);
 });
