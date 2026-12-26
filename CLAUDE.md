@@ -57,7 +57,7 @@ extensions (src/extensions) = registries wiring everything together
 6. UI never calls MapLibre directly (read-only camera queries in leaf components are the tolerated exception).
 7. Strip `_`-prefixed internal properties before data leaves the app (copy, export, protocol events) — `lib/external-feature.ts`.
 8. Optional features load lazily (`React.lazy`, `lazyPanel`, `core/lazy.ts`); the initial load stays within `npm run size`.
-9. Untrusted strings reach HTML sinks only via `lib/safe.ts`; `public/_headers` CSP allows scripts from self + GTM + PostHog only.
+9. Untrusted strings reach HTML sinks only via `lib/safe.ts`; the CSP in `vercel.json` allows scripts from self + GTM + PostHog only (`npm run preview` applies it).
 
 ## Common tasks
 

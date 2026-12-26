@@ -47,9 +47,34 @@ function maplibreVendor(): Plugin {
   }
 }
 
+/**
+ * `vite preview` answers with the headers Vercel will send (vercel.json), so a
+ * Content-Security-Policy that breaks the app fails the browser tests. Except
+ * `upgrade-insecure-requests`: preview has no https to upgrade to.
+ */
+function vercelHeaders(): Plugin {
+  const { headers }: { headers: { source: string; headers: { key: string; value: string }[] }[] } = JSON.parse(
+    fs.readFileSync(path.resolve(import.meta.dirname, 'vercel.json'), 'utf8'),
+  )
+  const rules = headers.map((rule) => ({ ...rule, matches: new RegExp(`^${rule.source}$`) }))
+  return {
+    name: 'vercel-headers',
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const { pathname } = new URL(req.url ?? '/', 'http://localhost')
+        for (const rule of rules) {
+          if (!rule.matches.test(pathname)) continue
+          for (const { key, value } of rule.headers) res.setHeader(key, value.replace('; upgrade-insecure-requests', ''))
+        }
+        next()
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), maplibreVendor()],
+  plugins: [react(), maplibreVendor(), vercelHeaders()],
   define: {
     __MAPLIBRE_WORKER_DEV__: JSON.stringify('/node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs'),
   },

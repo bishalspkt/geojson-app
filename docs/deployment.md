@@ -61,12 +61,13 @@ All are fetched client-side; none are on the critical path for viewing already-l
 ## Domains & headers
 
 - `geojson.app` (Pages) and `tiles.geojson.app` (Worker custom domain) are managed in the Cloudflare dashboard for the account in `wrangler.toml`.
-- The embed SDK requires no special headers; the app must remain frameable (`X-Frame-Options` must NOT be set to DENY/SAMEORIGIN, CSP keeps `frame-ancestors *`) or embeds break.
-- [`public/_headers`](../public/_headers) (copied into `dist/`) sets, for Pages:
-  - a **Content-Security-Policy**: scripts only from our origin, Google Tag Manager and `*.posthog.com` (+ `wasm-unsafe-eval` for the COG decoder); data, tiles, imagery and media from any `https:` origin (users and stories point the app at arbitrary sources); `blob:` workers; no plugins, no forms, no inline scripts. If you add a script host (a new analytics vendor, a CDN), add it here or it will be blocked.
+- Response headers live in [`vercel.json`](../vercel.json):
+  - a **Content-Security-Policy**: scripts only from our origin and Google Tag Manager (+ `wasm-unsafe-eval` for the COG decoder); data, tiles, imagery and media from any `https:` origin (users and stories point the app at arbitrary sources) and from `http://localhost` (people developing an embed); `blob:` workers; no plugins, frames or inline scripts. If you add a script host (a new analytics vendor, a CDN), add it here or it will be blocked.
   - `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (geolocation for "Show my location" only).
-  - cache rules: hashed `/assets/*` and versioned `/vendor/*` immutable; `/embed.js` and `/stories/*` revalidate hourly (CORS open so other sites can load stories).
-- To check headers locally, serve `dist/` with them applied (any static server that reads `_headers`, or the Pages dev server `npx wrangler pages dev dist`).
+  - no cache rules, on purpose. Vercel's default (revalidate on every use) lets a fix or a rollback reach visitors and host pages at once. A long cache for `/assets/*` would also apply to its 404s: a tab left open across a deploy asks for a file that is gone, and after a rollback that browser would keep the cached "not found" for as long.
+- The app must stay frameable by any site, or embeds break. Never set `X-Frame-Options`. The policy has no `frame-ancestors` on purpose: even `*` refuses pages opened from a file and sandboxed frames.
+- `npm run preview` sends the same headers, so the browser tests run under the policy.
+- When a production deployment goes live, `.github/workflows/deployed.yml` runs `node scripts/check-deployment.mjs`, which compares the live site with `vercel.json` and checks `embed.js` and the tiles. Run it by hand any time.
 
 ## Release checklist
 
