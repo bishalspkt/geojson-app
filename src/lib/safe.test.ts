@@ -30,6 +30,26 @@ describe('sanitizeAttribution', () => {
     expect(out).toBe('<a href="https://a.org/?q=%22x%22" target="_blank" rel="noopener noreferrer">bold &amp; co</a>');
   });
 
+  it('links only complete anchors', () => {
+    const nasa = '<a href="https://nasa.gov/" target="_blank" rel="noopener noreferrer">NASA</a>';
+    expect(sanitizeAttribution(`<a name="top">Data: <a class='x' href='https://nasa.gov/'>NASA</a> and <a href="https://a.org">more`)).toBe(
+      `Data: ${nasa} and more`,
+    );
+    expect(sanitizeAttribution('<A HREF = "https://nasa.gov/" title="a > b"><i>NASA</i></A >')).toBe(nasa);
+    expect(sanitizeAttribution(`<a href="https://nasa.gov/" title="a < b" class='<'>NASA</a>`)).toBe(nasa);
+    expect(sanitizeAttribution(`< 5 m, it's ${nasa}`)).toBe(`&lt; 5 m, it&#39;s ${nasa}`);
+    expect(sanitizeAttribution('depth < 5 m & rising')).toBe('depth &lt; 5 m &amp; rising');
+  });
+
+  it('takes time proportional to the input, however broken the markup', () => {
+    for (const part of ['<a href="', '<a href="x">', "<a href='\"", '<', '<a ', '<a href=', '&amp;<b "', `<a'"<a"'`, `<a"'"<a'`]) {
+      const hostile = part.repeat(20_000);
+      const start = performance.now();
+      sanitizeAttribution(hostile);
+      expect(performance.now() - start, part).toBeLessThan(500);
+    }
+  });
+
   it('returns undefined for empty input', () => {
     expect(sanitizeAttribution('')).toBeUndefined();
     expect(sanitizeAttribution('<b></b>')).toBeUndefined();

@@ -10,11 +10,13 @@ const BUILT_IN = /^\/stories\/([a-z0-9]+(?:[-_][a-z0-9]+)*)\/story\.json$/i;
 
 export const isStorySlug = (ref: string) => SLUG.test(ref.trim());
 
-/** Absolute document URL for a slug or a (relative) URL. */
+/** Absolute document URL for a slug or a (relative) URL. Throws unless it is http(s): a `data:` story would let a link carry its own content. */
 export function resolveStoryRef(ref: string, base: string): string {
   const value = ref.trim();
   if (isStorySlug(value)) return new URL(`/stories/${value}/story.json`, base).toString();
-  return new URL(value, base).toString();
+  const url = new URL(value, base);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('a story address must be an http(s) URL');
+  return url.toString();
 }
 
 /** The shortest link form of a story document: slug, site path, or full URL. */
