@@ -7,9 +7,11 @@ Thanks for helping build the open web-mapping toolkit. This guide covers setup, 
 ```bash
 git clone https://github.com/bishalspkt/geojson-app
 cd geojson-app
-npm install        # Node ≥ 22.12 (.nvmrc = 24)
+npm install        # Node 26 (.nvmrc); 24 also works
 npm run dev        # http://localhost:5173
 ```
+
+Vite allows one dev server and one preview server per folder. If one is already running, reuse it, or start another with `npm run dev -- --bypass-lock`.
 
 No env vars are required for local development. Analytics (PostHog) only activates when `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` / `VITE_PUBLIC_POSTHOG_HOST` are set.
 
