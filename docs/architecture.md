@@ -88,7 +88,7 @@ interface DataLayer {
 }
 ```
 
-- Every feature gets a globally unique, stable `FeatureId` (`"L1/3"`) at ingest, stored both on the feature object and in `properties._fid` so MapLibre’s `promoteId` can use it for feature-state (hover/highlight) and filters (visibility). The legacy `Type-index` addressing from v1 is gone.
+- Every feature gets a globally unique, stable `FeatureId` (`"L1/3"`) at ingest, stored both on the feature object and in `properties._fid` so MapLibre’s `promoteId` can use it for feature-state (hover/highlight) and filters (visibility). The legacy `Type-index` addressing from v1 is gone. An `id` the data came with is kept in `properties._sourceId` and handed back by `lib/external-feature.ts`.
 - `useLayersStore` (zustand) holds `layers`, `selection` (`{layerId, featureId}`), `hiddenFeatureIds`, and all mutations. `useSettingsStore` holds theme/projection. `useUiStore` holds panel state and map focus requests. `useToolsStore` holds the active tool + tool state (measure points).
 - Beyond vector data: `useImageryStore` (raster layers beneath data: satellite scenes, rainfall, water masks — plain source definitions, never MapLibre objects), `useTimeStore` (timeline extent, playhead, playback, sliding window, chase-camera target), `useCompareStore` (before/after swipe: which imagery shows left of the divider), `useStoryStore` (the open story document and chapter). Settings also carry `terrain`, `terrainExaggeration`, `hillshade`; `useUiStore.viewInsets` tells camera moves which part of the map is covered by UI.
 - Layers can carry `temporal` (which properties hold time, or per-vertex `coordTimes` for animated tracks), `display` (labels, heatmap), `legend`, and `attribution` — all serializable.

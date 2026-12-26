@@ -139,7 +139,18 @@ export function sysId(name: string): string {
   return `sys:${name}`;
 }
 
-/** Sanitize a caller-supplied id (embed SDK) into a safe LayerId. */
+const EXTERNAL_PREFIX = 'sdk-';
+
+/**
+ * A caller-supplied id (embed SDK) as a safe LayerId. Escaping, unlike
+ * replacing, keeps different ids different; [A-Za-z0-9_-] stay as they are.
+ */
 export function sanitizeExternalLayerId(raw: string): LayerId {
-  return `sdk-${raw.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  // Half a surrogate pair (a truncated emoji) would make encodeURIComponent throw.
+  return EXTERNAL_PREFIX + encodeURIComponent(raw.replace(/[\uD800-\uDFFF]/gu, '\uFFFD'));
+}
+
+/** The caller's id behind a LayerId minted by `sanitizeExternalLayerId`; other ids are returned as they are. */
+export function externalLayerId(id: LayerId): string {
+  return id.startsWith(EXTERNAL_PREFIX) ? decodeURIComponent(id.slice(EXTERNAL_PREFIX.length)) : id;
 }

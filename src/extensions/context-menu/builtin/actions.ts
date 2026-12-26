@@ -37,6 +37,8 @@ export function registerBuiltinContextMenuActions(): void {
     label: 'Measure Distance',
     group: 'edit',
     order: 1,
+    // No embed shows the measure panel, which has the result and the way out.
+    isVisible: (ctx) => !ctx.isEmbed,
     execute: (ctx) => {
       const tools = useToolsStore.getState();
       tools.clearMeasurePoints();

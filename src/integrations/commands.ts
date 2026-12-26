@@ -14,8 +14,8 @@
 
 /**
  * Stable id for the primary dataset (`setGeoJSON`, `?geojson=` in embeds).
- * Contains ':' so it can never collide with sanitized caller ids
- * (sanitizeExternalLayerId maps ':' to '_').
+ * Contains ':' so it can never collide with caller ids
+ * (sanitizeExternalLayerId escapes ':').
  */
 export const PRIMARY_LAYER_ID = 'sdk:primary';
 
@@ -155,9 +155,9 @@ export interface SetTerrainArgs {
 export interface SetTimeArgs {
   /** Show/hide the timeline (default: true when any other field is given). */
   enabled?: boolean;
-  /** Extent; times as ISO strings or epoch ms. */
-  start?: string | number;
-  end?: string | number;
+  /** Extent; times as ISO strings or epoch ms. null releases it: the extent follows the data again. */
+  start?: string | number | null;
+  end?: string | number | null;
   current?: string | number;
   playing?: boolean;
   /** Seconds for one full pass at 1×. */
@@ -185,6 +185,11 @@ export interface SetCompareArgs {
 export interface LoadStoryArgs {
   url: string;
   chapter?: number | string;
+}
+
+export interface StoryInfo {
+  title: string;
+  chapters: { id: string; title: string }[];
 }
 
 // ---- Validation helpers shared by transports/executor ----

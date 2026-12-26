@@ -13,7 +13,7 @@ Everything stays static and cheap: a story is a JSON file plus GeoJSON and image
 | Embed | `GeoJSONApp("create", { element, story: url, chapter })` |
 | SDK / agents | `map.loadStory(url, chapter?)`, `map.setStoryChapter(ref)`; event `story:chapter` |
 
-A bare name (letters, digits, `-`, `_`) is a built-in story: `bhotekoshi-2026` ≡ `/stories/bhotekoshi-2026/story.json`. Links written by the app use the shortest form, and older `?story=%2Fstories%2F…` links keep working. Other story URLs must be `http(s)` (or site-relative); relative URLs inside the document resolve against the document's own URL, so a story folder can be moved as a unit. The host must allow CORS for cross-origin stories.
+A bare name (letters, digits, `-`, `_`) is a built-in story: `bhotekoshi-2026` ≡ `/stories/bhotekoshi-2026/story.json`. Links written by the app use the shortest form, and older `?story=%2Fstories%2F…` links keep working. Other story URLs must be `http(s)` (or site-relative; through `embed.js` that means relative to your page, except `/stories/…`, which stays geojson.app's); relative URLs inside the document resolve against the document's own URL, so a story folder can be moved as a unit. The host must allow CORS for cross-origin stories.
 
 ## Document format (version 1)
 

@@ -63,7 +63,9 @@ export function parseEmbedParams(search: string = window.location.search): Embed
   if (centerParam) {
     const parts = centerParam.split(',').map(Number);
     if (parts.length === 2 && parts.every(isFinite)) {
-      center = [parts[0], parts[1]];
+      // MapLibre throws on a latitude that doesn't exist, leaving no map at all.
+      if (Math.abs(parts[1]) <= 90) center = [parts[0], parts[1]];
+      else console.warn(`[geojson.app] Ignored center=${centerParam}: the order is lng,lat and lat must be within ±90`);
     }
   }
 
