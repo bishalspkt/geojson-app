@@ -155,7 +155,7 @@ test('Enter waits for its own answer, unless the user does something else first'
   });
   let answer = () => {};
   await page.route('https://photon.komoot.io/**', async (route) => {
-    const slow = new URL(route.request().url()).searchParams.get('q') === 'Berlin';
+    const slow = new URL(route.request().url()).searchParams.get('q')?.startsWith('Berlin');
     if (slow) await new Promise<void>((resolve) => (answer = resolve));
     const features = slow ? [place(3, 'Berlin')] : [place(1, 'Berka'), place(2, 'Bernau')];
     await route.fulfill({ json: { type: 'FeatureCollection', features }, headers: { 'access-control-allow-origin': '*' } }).catch(() => {});
@@ -178,6 +178,20 @@ test('Enter waits for its own answer, unless the user does something else first'
   await page.waitForTimeout(500);
   await expect(row('Bernau')).toHaveAttribute('aria-pressed', 'true');
   await expect(row('Berlin')).toHaveCount(0);
+
+  // Escape, and a click elsewhere, take the Enter back too.
+  const leave = { Escape: () => page.keyboard.press('Escape'), 'a click on the map': () => page.mouse.click(700, 500) };
+  for (const [how, act] of Object.entries(leave)) {
+    const query = `Berlin before ${how}`;
+    const asked = page.waitForRequest((request) => new URL(request.url()).searchParams.get('q') === query);
+    await input.fill(query);
+    await input.press('Enter');
+    await asked;
+    await act();
+    answer();
+    await page.waitForTimeout(500);
+    await expect(row('Berlin'), how).toHaveCount(0);
+  }
 });
 
 test('a blocked clipboard is reported', async ({ page }) => {
@@ -212,9 +226,8 @@ test('the compass arrow points at north', async ({ page }) => {
     const top = outline.reduce((a, b) => (b.y < a.y ? b : a)).matrixTransform(shape.getScreenCTM()!);
     return { dx: top.x - (box.x + box.width / 2), dy: top.y - (box.y + box.height / 2) };
   });
-  // A quarter turn puts north exactly to one side.
-  expect(Math.sign(dx)).toBe(Math.sign(await rotation()));
-  expect(Math.abs(dx)).toBeGreaterThan(5);
+  // The map has turned a quarter, with east at the top: north is exactly to the left.
+  expect(dx).toBeLessThan(-5);
   expect(Math.abs(dy)).toBeLessThan(1);
 });
 
