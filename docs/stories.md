@@ -123,6 +123,7 @@ The timeline works with ordinary GeoJSON. At import, layers are scanned for comm
 | `temporal` key | Meaning |
 |---|---|
 | `startField` / `endField` | Feature is shown from start (to end). Values: ISO-8601, `YYYY`, `YYYY-MM`, epoch ms or s. |
+| `epochMs` | `true` when the layer's numbers are milliseconds and some are from around 1970: numbers under 10¹¹ are otherwise read as seconds. |
 | `coordTimesField` | Lines with per-vertex timestamps (the `coordTimes` convention from GPX/KML converters) animate as a moving **track** with a glowing head. |
 | `pulseMs` | How long a newly appeared point pulses (default: 4% of the timeline). |
 | `trackColor` | Track colour (default orange). |

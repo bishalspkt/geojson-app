@@ -1,6 +1,6 @@
 import type * as maplibregl from 'maplibre-gl';
 import { DataLayer, FeatureId, HeatmapDisplay, IdentifiedFeature, LayerId, categorizeGeometry } from '@/types';
-import { resolvePointPaint, resolveLinePaint, resolvePolygonPaint } from '@/style';
+import { LABEL_FONT, resolvePointPaint, resolveLinePaint, resolvePolygonPaint } from '@/style';
 import {
   BUCKETS,
   GeometryBucket,
@@ -87,7 +87,6 @@ const TRAIL_INTERVAL_MS = 50;
 export const EVICT_HIDDEN_MS = 15_000;
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-const LABEL_FONT = ['Noto Sans Medium'];
 const DEFAULT_TRACK_COLOR = '#f97316';
 
 function bucketFeatures(features: IdentifiedFeature[], bucket: GeometryBucket): IdentifiedFeature[] {

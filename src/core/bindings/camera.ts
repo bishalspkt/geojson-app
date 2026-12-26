@@ -3,6 +3,7 @@ import { findFeature, useLayersStore } from '@/state/layers-store';
 import { useUiStore, type FocusRequest, type ViewInsets } from '@/state/ui-store';
 import { executeFocus, type FocusPadding } from '../camera/focus';
 import { easeInOutQuad } from '../camera/flight';
+import { showLocateDot } from '../overlays/locate';
 import type { EngineBinding } from './types';
 
 /** Room around fitted targets; the map's padding (covered edges) comes on top. */
@@ -30,6 +31,8 @@ export function bindCamera(map: maplibregl.Map): EngineBinding {
   let detachFlight: (() => void) | null = null;
   /** The request whose move is under way, and the padding it's heading for. */
   let flying: { request: FocusRequest; padding: ViewInsets } | null = null;
+  /** Where the "my location" dot is (later requests move the camera, not the dot). */
+  let locateDot: { longitude: number; latitude: number } | null = null;
 
   /** Change the padding without moving what's on screen (what's in the new visible middle becomes the centre). */
   const keepView = (padding: ViewInsets) => {
@@ -50,12 +53,22 @@ export function bindCamera(map: maplibregl.Map): EngineBinding {
     const kind = request.target.kind;
     // Fits are computed against the current padding, so bring it up to date first.
     if ((kind === 'bounds' || kind === 'feature') && !samePadding(map.getPadding(), insets)) map.setPadding({ ...insets });
-    executeFocus(
-      map,
-      request.target,
-      (fid) => findFeature(useLayersStore.getState().layers, fid)?.feature ?? null,
-      { padding: fitPadding(kind), viewPadding: { ...insets } },
-    );
+    try {
+      executeFocus(
+        map,
+        request.target,
+        (fid) => findFeature(useLayersStore.getState().layers, fid)?.feature ?? null,
+        { padding: fitPadding(kind), viewPadding: { ...insets } },
+      );
+    } catch (err) {
+      // MapLibre throws on places off the globe. Whoever asked is a store update, possibly
+      // inside a React commit or the engine's start, where a throw would take down the app.
+      console.warn('[geojson.app] the camera could not move to', request.target, err);
+      flying = null;
+      useUiStore.getState().markFocusSettled(request.seq);
+      return;
+    }
+    if (request.target.kind === 'location' && request.target.showDot !== false) locateDot = request.target;
     // A reader's gesture mid-flight hands the camera to them.
     let interrupted = false;
     const onGesture = (e: { originalEvent?: unknown }) => {
@@ -132,6 +145,9 @@ export function bindCamera(map: maplibregl.Map): EngineBinding {
   ];
 
   return {
+    restyle() {
+      if (locateDot) showLocateDot(map, locateDot);
+    },
     destroy() {
       for (const u of unsubscribe) u();
       detachFlight?.();

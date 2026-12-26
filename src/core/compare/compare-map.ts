@@ -72,8 +72,12 @@ export function startCompareMap(container: HTMLElement, main: maplibregl.Map): (
   };
 
   syncCamera(); // before the first frame, not just on load (padding isn't a constructor option)
-  secondary.on('load', () => {
+  // The first style and every theme swap: the style starts without our sources and layers.
+  // One handler for all of them, so quick theme changes can't add the layers twice.
+  secondary.on('style.load', () => {
     loaded = true;
+    imagery.reset();
+    renderer.reset();
     syncAll();
   });
 
@@ -139,12 +143,6 @@ export function startCompareMap(container: HTMLElement, main: maplibregl.Map): (
       (s) => s.theme,
       (theme) => {
         loaded = false;
-        secondary.once('style.load', () => {
-          loaded = true;
-          imagery.reset();
-          renderer.reset();
-          syncAll();
-        });
         secondary.setStyle(buildBasemapStyle(theme));
       },
     ),

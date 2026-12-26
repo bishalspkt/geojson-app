@@ -10,10 +10,10 @@ Features style themselves through [simplestyle-spec](https://github.com/mapbox/s
 |---|---|---|
 | `marker-color` | Point / MultiPoint | CSS color |
 | `marker-size` | Point / MultiPoint | `"small"` \| `"medium"` \| `"large"` |
-| `marker-symbol` | Point / MultiPoint | [Maki](https://labs.mapbox.com/maki-icons/) icon name (fetched from CDN, rendered as SDF) |
+| `marker-symbol` | Point / MultiPoint | [Maki](https://labs.mapbox.com/maki-icons/) icon name (fetched from CDN, rendered as SDF), or a letter or number up to 99 drawn as text |
 | `stroke` | lines + polygon outlines | CSS color |
 | `stroke-width` | lines + polygon outlines | px |
-| `stroke-opacity` | lines | 0–1 |
+| `stroke-opacity` | lines + polygon outlines | 0–1 (polygon outlines turn opaque on hover) |
 | `fill` | polygons | CSS color |
 | `fill-opacity` | polygons | 0–1 |
 

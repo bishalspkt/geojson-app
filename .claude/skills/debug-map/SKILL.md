@@ -32,7 +32,7 @@ map.isStyleLoaded(); map.loaded();
 
 | Symptom | Check | Usual cause |
 |---|---|---|
-| Store has layers, map shows nothing | `useMapStore.getState().ready` | Engine starts on map `load`; if the style can't finish (tiles/sprite/glyphs unreachable) `load` never fires. Check the Network tab for `tiles.geojson.app` / `protomaps.github.io`. |
+| Store has layers, map shows nothing | `useMapStore.getState().ready` | Engine starts on the first `style.load`, which doesn't wait for tiles; `ready` follows on `load`, or 3 s later. If the engine failed to start, the error is in the console. |
 | Features gone after theme switch | app layers list empty after swap | The `style.load` re-add didn't run. The engine must register `once('style.load')` **before** `setStyle` — MapLibre fires it synchronously for inline styles. Any new setStyle call site must follow this order. |
 | One feature won't hide/highlight | `feature.properties._fid` vs `feature.id` | `_fid` is the only addressing key (promoteId). A feature missing `_fid` bypassed the store — data must enter via `ingest()`/store actions. |
 | Clicks select nothing | `interactiveLayerIds` vs existing layers | Interactions query `gj:*:main`/`:symbol` layers; suppressed while `useToolsStore.getState().activeTool != null`. |

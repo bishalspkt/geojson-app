@@ -2,6 +2,7 @@ import type * as maplibregl from 'maplibre-gl';
 import { useLayersStore } from '@/state/layers-store';
 import { useSettingsStore } from '@/state/settings-store';
 import { useStoryStore } from '@/state/story-store';
+import { useUiStore } from '@/state/ui-store';
 import { whenMapReady } from '@/state/map-store';
 import { queryDataFeatures } from '@/core/layers/interactions';
 import { executeCommand } from '../executor';
@@ -142,6 +143,8 @@ export function startEmbedBridge(): () => void {
       m.on('move', onMove);
       m.on('moveend', onMoveEnd);
       m.on('click', onClick);
+      // The camera may already have moved to the page's own data, before anyone could hear it.
+      if (useUiStore.getState().focusRequest && !m.isMoving()) onMoveEnd();
       cleanups.push(() => {
         m.off('move', onMove);
         m.off('moveend', onMoveEnd);

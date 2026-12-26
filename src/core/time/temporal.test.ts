@@ -123,6 +123,125 @@ describe('detectTemporalConfig', () => {
   });
 });
 
+describe('epoch milliseconds around 1970', () => {
+  const FEB_1971 = 34_905_600_000;
+  const JAN_2020 = 1_577_836_800_000;
+  const extentOf = (features: Feature[]) => layerTimeExtent({ features, temporal: detectTemporalConfig(features) });
+
+  it('are not read as seconds when the field is clearly in milliseconds', () => {
+    expect(extentOf([pt({ time: FEB_1971 }), pt({ time: JAN_2020 })])).toEqual([FEB_1971, JAN_2020]);
+    expect(extentOf([pt({ time: FEB_1971 }), pt({ time: FEB_1971 + 1000 })])).toEqual([FEB_1971, FEB_1971 + 1000]);
+  });
+
+  it('count when they are too small to look like a time on their own', () => {
+    const times = [-5000, 60_000, FEB_1971, FEB_1971 + 1, JAN_2020]; // the first two within a minute of the epoch
+    expect(extentOf(times.map((time) => pt({ time })))).toEqual([-5000, JAN_2020]);
+  });
+
+  it('treat 0 and -1 as "no time", not as 1970', () => {
+    const cfg = detectTemporalConfig([pt({ time: 0 }), ...Array.from({ length: 20 }, (_, i) => pt({ time: FEB_1971 + i }))]);
+    expect(cfg).toEqual({ startField: 'time', epochMs: true });
+    expect(featureInterval(pt({ time: 0 }), cfg!)).toBeNull();
+    expect(featureInterval(pt({ time: -1 }), cfg!)).toBeNull();
+  });
+
+  it('find a field however "no time" is written in it', () => {
+    for (const none of [0, -1, -999, -9999, null, '']) {
+      const events = [none, none, JAN_2020 + 9, JAN_2020 + 9, JAN_2020 + 9].map((end) => pt({ start: JAN_2020, end }));
+      expect(detectTemporalConfig(events)).toMatchObject({ startField: 'start', endField: 'end' });
+      expect(extentOf(events)).toEqual([JAN_2020, JAN_2020 + 9]);
+    }
+    expect(detectTemporalConfig([0, 0, 0].map((time) => pt({ time })))).toBeUndefined();
+  });
+
+  it('leave numbers alone that only look like years', () => {
+    // Weather balloons go up at 0000 and 1200; roads are measured in metres.
+    const soundings = [0, 1200, 0, 1200].map((time, i) => pt({ date: `2024-05-0${i + 1}`, time }));
+    expect(detectTemporalConfig(soundings)).toEqual({ startField: 'date' });
+    const roads = [0, 1000, 2000, 3000].map((start) => pt({ start, end: start + 1000 }));
+    expect(detectTemporalConfig(roads)).toBeUndefined();
+  });
+
+  it('work for end fields and per-vertex times', () => {
+    const events = [[2e8, 5e9], [FEB_1971, JAN_2020], [JAN_2020, JAN_2020 + 1]].map(([start, end]) => pt({ start, end }));
+    expect(extentOf(events)).toEqual([2e8, JAN_2020 + 1]);
+    const track = line([[0, 0], [1, 0], [2, 0], [3, 0]], { coordTimes: [0, 2e8, FEB_1971, JAN_2020] });
+    const cfg = detectTemporalConfig([track])!;
+    expect(trackParts(track, 'coordTimes', cfg.epochMs)?.[0].times).toEqual([0, 2e8, FEB_1971, JAN_2020]);
+    expect(featureInterval(track, cfg)).toEqual([0, JAN_2020]);
+  });
+
+  it('do not turn a file in seconds into 1970 because of an "open" end or another unit', () => {
+    const start = 1_725_000_000; // 30 Aug 2024
+    const open = [pt({ start, end: start + 60 }), pt({ start: start + 1, end: start + 90 }), pt({ start: start + 2, end: 32_503_680_000 })];
+    expect(extentOf(open)).toEqual([start * 1000, 32_503_680_000_000]);
+    const mixed = [pt({ start, end: (start + 60) * 1000 }), pt({ start: start + 1, end: (start + 90) * 1000 })];
+    expect(extentOf(mixed)).toEqual([start * 1000, (start + 90) * 1000]);
+    const year2500 = Date.UTC(2500, 0, 1);
+    const oneField = [pt({ time: start }), pt({ time: start + 1 }), pt({ time: year2500 / 1000 })];
+    expect(extentOf(oneField)).toEqual([start * 1000, year2500]);
+    for (const open of [Date.UTC(3000, 0, 1), Date.UTC(2999, 11, 31), year2500].map((ms) => ms / 1000)) {
+      for (const ends of [[start + 60, open, open], [open, open]]) {
+        const mostlyOpen = ends.map((end) => pt({ start: '2024-08-30', end }));
+        expect(extentOf(mostlyOpen)).toEqual([Date.UTC(2024, 7, 30), open * 1000]);
+      }
+    }
+    // The same in milliseconds doesn't make recent data reach back to 1970.
+    const forever = Date.UTC(9999, 11, 31);
+    const recent = [JAN_2020 / 1000, JAN_2020 + 1e9, JAN_2020 + 2e9].map((time) => pt({ start: time, end: forever }));
+    for (const end of [JAN_2020 + 4e9, (JAN_2020 + 4e9) / 1000]) {
+      const cfg = detectTemporalConfig([...recent, pt({ start: JAN_2020 + 3e9, end })])!;
+      expect(featureInterval(recent[0], cfg)).toEqual([JAN_2020, forever]);
+      expect(featureInterval(pt({ start: JAN_2020 + 3e9, end }), cfg)).toEqual([JAN_2020 + 3e9, JAN_2020 + 4e9]);
+    }
+  });
+
+  it('are read right in data that goes back that far', () => {
+    const quakes = ['1964-03-28', '1976-07-27', '2004-12-26', '2015-04-25'];
+    for (const odd of ['1969-12-01', '1970-01-04T17:00Z', '1970-03-28']) {
+      for (const others of [quakes, quakes.slice(1)]) {
+        const times = [odd, ...others].map((date) => Date.parse(date));
+        expect(extentOf(times.map((time) => pt({ time })))).toEqual([Math.min(...times), Date.parse('2015-04-25')]);
+        const cfg = detectTemporalConfig(times.map((time) => pt({ time })))!;
+        expect(featureInterval(pt({ time: times[0] }), cfg)?.[0]).toBe(times[0]);
+      }
+    }
+    // However many features share a date, or vertices a track.
+    const decades = [1970, 1980, 1990, 2000, 2010].map((year) => Date.UTC(year, 2, 1));
+    expect(extentOf(decades.flatMap((time) => Array.from({ length: 6 }, () => pt({ time }))))).toEqual([decades[0], decades[4]]);
+    const storms = decades.map((t) => line([[0, 0], [1, 0], [2, 0], [3, 0]], { coordTimes: [t, t + 1e7, t + 2e7, t + 3e7] }));
+    expect(extentOf(storms)).toEqual([decades[0], decades[4] + 3e7]);
+    // Nor does an event without an end change anything.
+    for (const first of [Date.UTC(1971, 5, 1), Date.UTC(1955, 5, 1)]) {
+      for (const none of [0, -1, -9999, null]) {
+        const starts = [first, ...Array.from({ length: 18 }, (_, i) => JAN_2020 + i * 86_400_000)];
+        const events = [...starts.map((start) => pt({ start, end: start + 1000 })), pt({ start: first + 5, end: none })];
+        const cfg = detectTemporalConfig(events)!;
+        expect(events.map((event) => featureInterval(event, cfg))).toEqual([
+          ...starts.map((start) => [start, start + 1000]),
+          [first + 5, first + 5],
+        ]);
+      }
+    }
+    // A date before 1970 settles it, however recent the rest is.
+    const old = ['1969-12-01', '2015-04-25', '2015-05-12'].map((date) => Date.parse(date));
+    expect(extentOf(old.map((time) => pt({ time })))).toEqual([old[0], old[2]]);
+  });
+
+  it('do not turn a stray value in seconds, or a stray small number, into 1970', () => {
+    const DAY = 86_400_000;
+    const recent = Array.from({ length: 19 }, (_, i) => pt({ time: JAN_2020 + i * DAY }));
+    expect(extentOf([...recent, pt({ time: (JAN_2020 + 19 * DAY) / 1000 })])).toEqual([JAN_2020, JAN_2020 + 19 * DAY]);
+    for (const time of [5, -9999]) expect(extentOf([...recent, pt({ time })])).toEqual([JAN_2020, JAN_2020 + 18 * DAY]);
+  });
+
+  it('leave seconds and years alone', () => {
+    expect(extentOf([pt({ time: 34_905_600 * 10 }), pt({ time: 1_577_836_800 })])).toEqual([349_056_000_000, JAN_2020]);
+    expect(extentOf([pt({ start: 2019, end: JAN_2020 }), pt({ start: 2018, end: JAN_2020 })])).toEqual([Date.UTC(2018, 0, 1), JAN_2020]);
+    expect(detectTemporalConfig([pt({ time: 12 }), pt({ time: 40 })])).toBeUndefined();
+  });
+});
+
 describe('tracks', () => {
   const f = line([[0, 0], [10, 0], [10, 10]], { coordTimes: [0, 1e12, 3e12].map((ms) => new Date(ms).toISOString()) });
 

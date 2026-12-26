@@ -15,6 +15,12 @@ export interface TemporalConfig {
    * convention from togeojson/GPX). Such lines animate as a moving track.
    */
   coordTimesField?: string;
+  /**
+   * Numeric times are milliseconds, including the small ones (around 1970)
+   * that would otherwise be read as seconds or as no time. Set at ingest when
+   * the data shows it.
+   */
+  epochMs?: boolean;
   /** How long a feature stays emphasized ("pulses") after it appears, in ms. */
   pulseMs?: number;
   /** Colour of animated tracks (default orange). */

@@ -1,8 +1,8 @@
-import { Feature, FeatureCollection } from 'geojson';
+import { Feature, FeatureCollection, Geometry } from 'geojson';
 import { LayerDisplay, LayerId, LayerOrigin, LegendSpec, TemporalConfig } from '@/types';
 import { useLayersStore } from '@/state/layers-store';
 import { useUiStore } from '@/state/ui-store';
-import { getBoundingBox } from '@/core/camera/focus';
+import { boundsToFit } from '@/core/camera/focus';
 import { detectTemporalConfig } from '@/core/time/temporal';
 
 /** The ways data can enter the app. Providers declare which they understand. */
@@ -34,15 +34,43 @@ export function listSourceProviders(): SourceProvider[] {
   return [...providers];
 }
 
-/** Normalize arbitrary parsed JSON into a FeatureCollection, or throw. */
+const COORDINATES_TYPE = /^(Multi)?(Point|LineString|Polygon)$/;
+
+/** The simple geometries in a (nested) geometry; files can have holes where the types don't. */
+function flattenGeometry(geometry: Geometry | null): Geometry[] {
+  if (!geometry) return [];
+  return geometry.type === 'GeometryCollection' ? (geometry.geometries ?? []).flatMap(flattenGeometry) : [geometry];
+}
+
+/**
+ * One feature per member of a GeometryCollection, with the same properties: a
+ * feature is drawn, listed and measured as either points, lines or polygons.
+ */
+function splitGeometryCollection(feature: Feature): Feature[] {
+  if (feature.geometry?.type !== 'GeometryCollection') return [feature];
+  const part = { ...feature };
+  delete part.bbox; // the whole collection's
+  const geometries = flattenGeometry(feature.geometry);
+  return geometries.length > 0 ? geometries.map((geometry) => ({ ...part, geometry })) : [{ ...part, geometry: null } as unknown as Feature];
+}
+
+/** Normalize arbitrary parsed JSON into a FeatureCollection without geometry collections, or throw. */
 export function toFeatureCollection(data: unknown): FeatureCollection {
   if (!data || typeof data !== 'object') {
     throw new Error('Not a GeoJSON object');
   }
-  const g = data as { type?: string };
-  if (g.type === 'FeatureCollection') return data as FeatureCollection;
+  const g = data as { type?: string; features?: unknown; coordinates?: unknown; geometries?: unknown };
+  if (g.type === 'FeatureCollection') {
+    if (!Array.isArray(g.features)) throw new Error('the FeatureCollection has no list of features');
+    const features = g.features.filter((f): f is Feature => !!f && typeof f === 'object');
+    return { ...(data as FeatureCollection), features: features.flatMap(splitGeometryCollection) };
+  }
   if (g.type === 'Feature') {
-    return { type: 'FeatureCollection', features: [data as Feature] };
+    return { type: 'FeatureCollection', features: splitGeometryCollection(data as Feature) };
+  }
+  const isGeometry = g.type === 'GeometryCollection' ? Array.isArray(g.geometries) : COORDINATES_TYPE.test(g.type ?? '') && Array.isArray(g.coordinates);
+  if (isGeometry) {
+    return toFeatureCollection({ type: 'Feature', geometry: data, properties: {} });
   }
   throw new Error(`Unsupported GeoJSON type: ${g.type ?? 'unknown'}`);
 }
@@ -106,7 +134,8 @@ export async function ingest(input: SourceInput, opts: IngestOptions = {}): Prom
 
   if (opts.fit !== false && collection.features.length > 0) {
     try {
-      useUiStore.getState().requestFocus({ kind: 'bounds', bounds: getBoundingBox(collection) });
+      const bounds = boundsToFit(collection);
+      if (bounds) useUiStore.getState().requestFocus({ kind: 'bounds', bounds });
     } catch {
       // Unfittable geometry (e.g. empty coords) — leave the camera alone.
     }
