@@ -576,7 +576,7 @@ Removes a previously-registered listener for the exact `cb` reference.
 | `click` | `{ lngLat, features }` | On a map click. `features` lists overlay features (uploaded GeoJSON + `addLayer` layers, **basemap features excluded**). Each feature is listed once, topmost first, as a standard GeoJSON `Feature` with the `geometry`, `properties` and `id` (additive; only if yours had one) it was loaded with; the app's internal `_`-prefixed bookkeeping keys are never included. The whole geometry is sent with every click, so keep very detailed shapes simplified. |
 | `theme:change` | `{ theme }` | After `setTheme` succeeds. |
 | `projection:change` | `{ projection }` | After `setProjection` succeeds. |
-| `error` | `{ code, message, where }` | A command failed. `where` is the method name. |
+| `error` | `{ code, message, where }` | A command failed (`where` is the method name), or the map couldn't start (`code` is `load_failed`, `where` is `map` or `bridge`; `load` won't follow). |
 | `story:chapter` | `{ index, id, title }` | A story chapter opened (story load, `setStoryChapter`, or the reader navigating). |
 
 Payload conventions:
@@ -701,6 +701,7 @@ Methods reject with `Error` objects that carry a `.code` property. The `error` e
 | `detached` | The iframe has no `contentWindow` (typically removed from the DOM). |
 | `postmessage_failed` | The underlying `postMessage` call threw — usually a serialization issue (e.g. non-cloneable values in `args`). |
 | `method_failed` | The command was received but the iframe rejected it. The `.message` describes the cause (validation error, unknown method, runtime exception). |
+| `load_failed` | `error` event only: the map or its command bridge couldn't start (no WebGL, a failed download). The `.message` describes the cause. |
 
 Typical handling pattern:
 

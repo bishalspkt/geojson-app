@@ -6,19 +6,9 @@ import { useUiStore } from '@/state/ui-store';
 import { getMap } from '@/state/map-store';
 import { mapRegion, track } from '@/lib/analytics';
 import { useSearch } from './use-search';
-import type { PhotonFeature, PhotonProperties } from './photon';
+import { formatResult, placeName, type PhotonFeature, type PhotonProperties } from './photon';
 
 const SEARCH_LAYER_NAME = 'Search results';
-
-function formatResult(props: PhotonProperties): { primary: string; secondary: string } {
-  const primary = props.name;
-  const parts: string[] = [];
-  if (props.city && props.city !== props.name) parts.push(props.city);
-  if (props.county && props.county !== props.city) parts.push(props.county);
-  if (props.state) parts.push(props.state);
-  if (props.country) parts.push(props.country);
-  return { primary, secondary: parts.join(', ') };
-}
 
 function getTypeLabel(props: PhotonProperties): string {
   const map: Record<string, string> = {
@@ -66,7 +56,7 @@ function photonToGeoJsonFeature(pf: PhotonFeature): Feature {
 
   const baseProperties: Record<string, unknown> = {
     _search_result: true,
-    name: props.name,
+    name: placeName(props),
     osm_id: props.osm_id,
     osm_type: props.osm_type,
     osm_key: props.osm_key,
@@ -207,7 +197,7 @@ function ResultsList({
 }
 
 export default function SearchBar() {
-  const { query, results, isLoading, search, clear } = useSearch();
+  const { query, results, isLoading, search, searchNow, clear } = useSearch();
   const layers = useLayersStore((s) => s.layers);
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -218,6 +208,8 @@ export default function SearchBar() {
   // Track the currently pinned search-result feature id so we can replace it
   // when a new result is picked.
   const activeSearchIdRef = useRef<string | null>(null);
+  /** Counts up when Enter waits for an answer, and when the user does something else instead: the answer is then ignored. */
+  const pendingEnterRef = useRef(0);
 
   const showDropdown = isOpen && (results.length > 0 || isLoading);
 
@@ -231,6 +223,7 @@ export default function SearchBar() {
 
   const selectResult = useCallback(
     (feature: PhotonFeature) => {
+      pendingEnterRef.current++;
       const store = useLayersStore.getState();
 
       // Replace any prior search-result feature with the new one.
@@ -264,12 +257,15 @@ export default function SearchBar() {
   );
 
   const closeMobileSearch = useCallback(() => {
+    pendingEnterRef.current++;
     setIsExpanded(false);
     setIsOpen(false);
     clear();
   }, [clear]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Confirming characters in an input method (Japanese, Chinese, …), not a result. Safari only says so by key code.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (!showDropdown) {
       if (e.key === 'Escape') {
         setIsExpanded(false);
@@ -291,10 +287,19 @@ export default function SearchBar() {
         e.preventDefault();
         if (activeIndex >= 0 && activeIndex < results.length) {
           selectResult(results[activeIndex]);
+        } else if (isLoading) {
+          // The list still shows the previous query's results: take the first of this one's.
+          const enter = ++pendingEnterRef.current;
+          void searchNow(query).then((found) => {
+            if (found?.[0] && enter === pendingEnterRef.current) selectResult(found[0]);
+          });
+        } else if (results.length > 0) {
+          selectResult(results[0]);
         }
         break;
       case 'Escape':
         e.preventDefault();
+        pendingEnterRef.current++;
         setIsOpen(false);
         setIsExpanded(false);
         inputRef.current?.blur();
@@ -309,6 +314,7 @@ export default function SearchBar() {
       const inDesktop = desktopContainerRef.current?.contains(target);
       const inMobile = mobileOverlayRef.current?.contains(target);
       if (!inDesktop && !inMobile) {
+        pendingEnterRef.current++;
         setIsOpen(false);
       }
     };

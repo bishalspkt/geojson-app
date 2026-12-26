@@ -3,6 +3,8 @@ import { ArrowRight, BookOpen, FileUp, Link2, Loader2 } from 'lucide-react';
 import type { SourceInput } from '@/extensions/sources/registry';
 import { loadStory, preloadStoryRuntime } from '@/stories';
 import { FEATURED_STORIES } from '@/features/story/featured';
+import { notify } from '@/state/notify-store';
+import { useStoryStore } from '@/state/story-store';
 import { track } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 import Panel from '../Panel';
@@ -167,9 +169,12 @@ export default function UploadPanel() {
                 onClick={() => {
                   track('story_opened', { url: story.url, source: 'import_panel' });
                   setError(null);
-                  loadStory(story.url).catch((err: unknown) =>
-                    setError(`Couldn't open the story: ${err instanceof Error ? err.message : String(err)}`),
-                  );
+                  loadStory(story.url).catch((err: unknown) => {
+                    const message = `Couldn't open the story: ${err instanceof Error ? err.message : String(err)}`;
+                    setError(message);
+                    // The Stories panel has replaced this one. It shows the error, unless it went back to a story that was open.
+                    if (useStoryStore.getState().status === 'ready') notify(message);
+                  });
                 }}
                 className="group flex items-start gap-2.5 rounded-xl bg-card/70 p-2.5 text-left shadow-sm ring-1 ring-foreground/5 transition-colors hover:bg-card active:scale-[0.99]"
               >

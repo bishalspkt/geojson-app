@@ -7,6 +7,7 @@ import { useSettingsStore } from '@/state/settings-store';
 import { notify } from '@/state/notify-store';
 import { useEmbed } from '@/integrations/embed/embed-context';
 import { fileProps, importData, importErrorMessage } from '@/features/controls/import-data';
+import { reportStartFailure, startFailureMessage } from './start-failure';
 
 // Start fetching MapLibre + the engine as soon as the shell's code runs.
 const runtime = import('./map-runtime');
@@ -87,7 +88,12 @@ export default function Map() {
       .then(({ mountMap }) => {
         if (!cancelled && containerRef.current) cleanup = mountMap(containerRef.current, embed, { onMove });
       })
-      .catch(() => notify("The map couldn't load. Check your connection and reload the page."));
+      .catch((err: unknown) => {
+        console.error("[geojson.app] the map didn't start:", err);
+        const message = startFailureMessage(err);
+        notify(message);
+        if (embed.enabled) reportStartFailure(message, 'map');
+      });
     return () => {
       cancelled = true;
       cleanup?.();

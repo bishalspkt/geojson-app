@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Locate, Navigation } from 'lucide-react';
+import { Locate, Navigation2 } from 'lucide-react';
 import { listPanels, type PanelDefinition } from '@/extensions/panels/registry';
 import { useLayersStore } from '@/state/layers-store';
 import { useMapStore } from '@/state/map-store';
@@ -51,7 +51,8 @@ function CompassButton() {
       className="glass text-primary hover:bg-hover"
       onClick={() => map?.easeTo({ bearing: 0, pitch: 0, duration: 400 })}
     >
-      <Navigation ref={iconRef} fill="currentColor" />
+      {/* Points straight up at rest, unlike Navigation. */}
+      <Navigation2 ref={iconRef} fill="currentColor" />
     </IconButton>
   );
 }

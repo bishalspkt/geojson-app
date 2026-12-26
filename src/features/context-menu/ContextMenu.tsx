@@ -45,7 +45,9 @@ export default function ContextMenu() {
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail as { x: number; y: number; context: MapContextMenuContext };
-      setMenu({ visible: true, x: detail.x, y: detail.y, context: detail.context });
+      // Nothing to offer here (e.g. empty map in an embed): no menu, rather than one with only coordinates.
+      const visible = contextMenuRegistry.getItemsForContext(detail.context).length > 0;
+      setMenu({ visible, x: detail.x, y: detail.y, context: detail.context });
     };
     window.addEventListener(CONTEXT_MENU_EVENT, handler);
     return () => window.removeEventListener(CONTEXT_MENU_EVENT, handler);

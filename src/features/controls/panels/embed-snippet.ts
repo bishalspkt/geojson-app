@@ -36,5 +36,5 @@ export function iframeSnippet({ center, zoom, theme, projection, story }: EmbedV
   if (story) params.set('story', story);
   return `<iframe src="${ORIGIN}/?${params.toString()}"
   width="100%" height="480" style="border:0;border-radius:12px"
-  loading="lazy" allow="fullscreen" title="Map"></iframe>`;
+  loading="lazy" allow="fullscreen; clipboard-write" title="Map"></iframe>`;
 }

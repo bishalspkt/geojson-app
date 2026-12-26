@@ -6,7 +6,6 @@ import { useLayersStore } from '@/state/layers-store';
 import { useImageryStore } from '@/state/imagery-store';
 import { useCompareStore } from '@/state/compare-store';
 import { closeStory, goToChapter, loadStory } from '@/stories/runtime';
-import { useEmbed } from '@/integrations/embed/embed-context';
 import Panel from '@/features/controls/Panel';
 import { setPanelWithPolicy } from '@/features/controls/panel-policy';
 import Legend from '@/features/legend/Legend';
@@ -18,29 +17,7 @@ import { cn } from '@/lib/utils';
 import { RichText } from './rich-text';
 import { Chart } from './charts';
 import { FEATURED_STORIES } from './featured';
-import { builtInStory, readableSearch, storyRefFor } from '@/stories/ref';
-
-/**
- * Keep `?story=…&chapter=…` in the address bar so any chapter can be shared
- * (main app only): `?story=bhotekoshi-2026&chapter=timure` for built-in stories. The link is left alone while a story loads or after it
- * failed, so reloading retries it; it's removed only when the story is closed.
- */
-function useShareableUrl(storyUrl: string | null, chapterId: string | null, enabled: boolean) {
-  const status = useStoryStore((s) => s.status);
-  useEffect(() => {
-    if (!enabled || status === 'loading' || status === 'error') return;
-    const url = new URL(window.location.href);
-    if (storyUrl && chapterId) {
-      url.searchParams.set('story', storyRefFor(storyUrl, window.location.origin));
-      url.searchParams.set('chapter', chapterId);
-    } else {
-      url.searchParams.delete('story');
-      url.searchParams.delete('chapter');
-    }
-    url.search = readableSearch(url.search);
-    if (url.toString() !== window.location.href) window.history.replaceState(window.history.state, '', url);
-  }, [storyUrl, chapterId, enabled, status]);
-}
+import { builtInStory } from '@/stories/ref';
 
 /** ← / → step through chapters (outside fields and sliders). */
 function useChapterKeys(story: StoryDocument | null, index: number) {
@@ -213,13 +190,10 @@ export default function StoryPanel() {
   const story = useStoryStore((s) => (s.status === 'ready' ? s.story : null));
   const index = useStoryStore((s) => s.chapterIndex);
   const layerErrors = useStoryStore((s) => s.layerErrors);
-  const storyUrl = useStoryStore((s) => s.url);
-  const embed = useEmbed();
   const [showContents, setShowContents] = useState(false);
   useChapterKeys(story, index);
 
   const chapter = story?.chapters[index];
-  useShareableUrl(story ? storyUrl : null, chapter?.id ?? null, !embed.enabled);
   useEffect(() => {
     if (!story || !chapter) return;
     const slug = builtInStory(useStoryStore.getState().url, window.location.origin);

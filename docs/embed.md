@@ -133,9 +133,9 @@ type EmbedInstance = {
 | `click` | `{ lngLat, features }` | `features` are the GeoJSON features at the click point as you loaded them, each once (basemap excluded). |
 | `theme:change` | `{ theme }` | Fires when the active theme changes. |
 | `projection:change` | `{ projection }` | Fires when the active projection changes. |
-| `error` | `{ code, message, where }` | Fires for failed commands. |
+| `error` | `{ code, message, where }` | Fires for failed commands, and with code `load_failed` when the map can't start. |
 
-Method errors are also rejections of the corresponding Promise, so listening on `error` is optional.
+Method errors are also rejections of the corresponding Promise, so for those listening on `error` is optional.
 
 ## Examples
 

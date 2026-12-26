@@ -11,6 +11,35 @@ export function useSearch() {
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  /** Search without waiting for a pause in typing. Null when typing on (or clearing) made it obsolete, or it failed. */
+  const searchNow = useCallback(async (q: string): Promise<PhotonFeature[] | null> => {
+    abortRef.current?.abort();
+    clearTimeout(timerRef.current);
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const center = getMap()?.getCenter();
+      const { features } = await searchPlaces(
+        q,
+        { lat: center?.lat, lng: center?.lng, limit: 5 },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return null;
+      setResults(features);
+      return features;
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setResults([]);
+      }
+      return null;
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
+
   const search = useCallback((q: string) => {
     setQuery(q);
 
@@ -25,30 +54,8 @@ export function useSearch() {
     }
 
     setIsLoading(true);
-
-    timerRef.current = setTimeout(async () => {
-      const controller = new AbortController();
-      abortRef.current = controller;
-
-      try {
-        const center = getMap()?.getCenter();
-        const response = await searchPlaces(
-          q,
-          { lat: center?.lat, lng: center?.lng, limit: 5 },
-          controller.signal,
-        );
-        setResults(response.features);
-      } catch (err) {
-        if (!(err instanceof DOMException && err.name === 'AbortError')) {
-          setResults([]);
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsLoading(false);
-        }
-      }
-    }, DEBOUNCE_MS);
-  }, []);
+    timerRef.current = setTimeout(() => void searchNow(q), DEBOUNCE_MS);
+  }, [searchNow]);
 
   const clear = useCallback(() => {
     setQuery('');
@@ -65,5 +72,5 @@ export function useSearch() {
     };
   }, []);
 
-  return { query, results, isLoading, search, clear };
+  return { query, results, isLoading, search, searchNow, clear };
 }

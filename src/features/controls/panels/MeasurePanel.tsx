@@ -6,6 +6,7 @@ import { useToolsStore } from '@/state/tools-store';
 import { useMapStore } from '@/state/map-store';
 import { notify } from '@/state/notify-store';
 import { mapRegion, track } from '@/lib/analytics';
+import { copyText } from '@/lib/clipboard';
 import { keyBelongsToFocus } from '@/lib/keys';
 import Panel from '../Panel';
 
@@ -52,12 +53,7 @@ export default function MeasurePanel() {
       properties: { distance_km: Number(total.toFixed(4)) },
       geometry: { type: 'LineString', coordinates: points.map((p) => [p.lng, p.lat]) },
     };
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(feature));
-      notify('Copied the path as GeoJSON', 'info');
-    } catch {
-      notify("Couldn't copy to the clipboard");
-    }
+    if (await copyText(JSON.stringify(feature))) notify('Copied the path as GeoJSON', 'info');
   };
 
   const footer = points.length > 0 && (
