@@ -160,17 +160,32 @@ describe('epoch milliseconds around 1970', () => {
     expect(extentOf(open)).toEqual([start * 1000, 32_503_680_000_000]);
     const mixed = [pt({ start, end: (start + 60) * 1000 }), pt({ start: start + 1, end: (start + 90) * 1000 })];
     expect(extentOf(mixed)).toEqual([start * 1000, (start + 90) * 1000]);
-    const oneField = [pt({ time: start }), pt({ time: start + 1 }), pt({ time: 32_503_680_000 })];
-    expect(extentOf(oneField)).toEqual([start * 1000, 32_503_680_000_000]);
-    const mostlyOpen = [start + 60, 32_503_680_000, 32_503_680_000].map((end) => pt({ start: '2024-08-30', end }));
-    expect(extentOf(mostlyOpen)).toEqual([Date.UTC(2024, 7, 30), 32_503_680_000_000]);
+    const year2500 = Date.UTC(2500, 0, 1);
+    const oneField = [pt({ time: start }), pt({ time: start + 1 }), pt({ time: year2500 / 1000 })];
+    expect(extentOf(oneField)).toEqual([start * 1000, year2500]);
+    for (const ends of [[start + 60, 32_503_680_000, 32_503_680_000], [32_503_680_000, 32_503_680_000]]) {
+      const mostlyOpen = ends.map((end) => pt({ start: '2024-08-30', end }));
+      expect(extentOf(mostlyOpen)).toEqual([Date.UTC(2024, 7, 30), 32_503_680_000_000]);
+    }
+  });
+
+  it('are read right in data that goes back that far', () => {
+    const quakes = ['1964-03-28', '1976-07-27', '2004-12-26', '2015-04-25'];
+    for (const odd of ['1969-12-01', '1970-01-04T17:00Z', '1970-03-28']) {
+      for (const others of [quakes, quakes.slice(1)]) {
+        const times = [odd, ...others].map((date) => Date.parse(date));
+        expect(extentOf(times.map((time) => pt({ time })))).toEqual([Math.min(...times), Date.parse('2015-04-25')]);
+        const cfg = detectTemporalConfig(times.map((time) => pt({ time })))!;
+        expect(featureInterval(pt({ time: times[0] }), cfg)?.[0]).toBe(times[0]);
+      }
+    }
   });
 
   it('do not turn a stray value in seconds, or a stray small number, into 1970', () => {
     const DAY = 86_400_000;
     const recent = Array.from({ length: 19 }, (_, i) => pt({ time: JAN_2020 + i * DAY }));
     expect(extentOf([...recent, pt({ time: (JAN_2020 + 19 * DAY) / 1000 })])).toEqual([JAN_2020, JAN_2020 + 19 * DAY]);
-    expect(extentOf([...recent, pt({ time: 5 })])).toEqual([JAN_2020, JAN_2020 + 18 * DAY]);
+    for (const time of [5, -9999]) expect(extentOf([...recent, pt({ time })])).toEqual([JAN_2020, JAN_2020 + 18 * DAY]);
   });
 
   it('leave seconds and years alone', () => {
