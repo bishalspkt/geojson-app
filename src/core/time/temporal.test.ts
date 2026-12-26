@@ -194,6 +194,18 @@ describe('epoch milliseconds around 1970', () => {
     expect(extentOf(decades.flatMap((time) => Array.from({ length: 6 }, () => pt({ time }))))).toEqual([decades[0], decades[4]]);
     const storms = decades.map((t) => line([[0, 0], [1, 0], [2, 0], [3, 0]], { coordTimes: [t, t + 1e7, t + 2e7, t + 3e7] }));
     expect(extentOf(storms)).toEqual([decades[0], decades[4] + 3e7]);
+    // Nor does an event without an end change anything.
+    for (const first of [Date.UTC(1971, 5, 1), Date.UTC(1955, 5, 1)]) {
+      for (const none of [0, -1, -9999, null]) {
+        const starts = [first, ...Array.from({ length: 18 }, (_, i) => JAN_2020 + i * 86_400_000)];
+        const events = [...starts.map((start) => pt({ start, end: start + 1000 })), pt({ start: first + 5, end: none })];
+        const cfg = detectTemporalConfig(events)!;
+        expect(events.map((event) => featureInterval(event, cfg))).toEqual([
+          ...starts.map((start) => [start, start + 1000]),
+          [first + 5, first + 5],
+        ]);
+      }
+    }
     // A date before 1970 settles it, however recent the rest is.
     const old = ['1969-12-01', '2015-04-25', '2015-05-12'].map((date) => Date.parse(date));
     expect(extentOf(old.map((time) => pt({ time })))).toEqual([old[0], old[2]]);

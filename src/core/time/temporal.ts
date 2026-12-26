@@ -16,8 +16,9 @@ const MIN_EPOCH_SECONDS = 1e8;
 const MAX_EPOCH_SECONDS = 1e11;
 /** As seconds this is the year 2286: a field whose numbers are mostly larger is in milliseconds. */
 const SURELY_MS = 1e10;
-/** What databases write for "no time" (as milliseconds they would be the first moment of 1970). */
-const isNoTime = (value: unknown) => value === 0 || value === -1;
+/** What databases write for "no time" (as milliseconds, all within seconds of 1970). */
+const NO_TIME: unknown[] = [0, -1, -999, -9999];
+const isNoTime = (value: unknown) => NO_TIME.includes(value);
 
 /** `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. */
 const DATE_ONLY_RE = /^\d{4}(-\d{2}){0,2}$/;
@@ -204,7 +205,7 @@ function epochUnit(features: Feature[], path: string): { ms: boolean | null; nea
     const size = Math.abs(v);
     if (size >= SURELY_MS) dates.push(v);
     else smaller++;
-    // Negative numbers are never seconds here; the small ones are more likely a -9999 for "no data".
+    // Negative numbers are never seconds here.
     if (v <= -MIN_EPOCH_SECONDS || (size >= SURELY_MS && size < MAX_EPOCH_SECONDS)) near1970 = true;
   };
   for (const f of features) count(getPropertyPath(f.properties, path));
@@ -216,12 +217,13 @@ function epochUnit(features: Feature[], path: string): { ms: boolean | null; nea
   return { ms: dates.length + smaller > 0 ? dates.length > smaller : null, near1970 };
 }
 
-/** How many features would end before they start. */
+/** How many features would end before they start. An end that is no date either way (0 for "none") doesn't count. */
 function countReversed(features: Feature[], { startField, endField }: TemporalConfig, epochMs: boolean): number {
   if (!startField || !endField) return 0;
-  return features.filter((f) => {
-    const [start, end] = [startField, endField].map((field) => parseTime(getPropertyPath(f.properties, field), epochMs));
-    return start !== null && end !== null && end < start;
+  return features.filter(({ properties }) => {
+    const start = parseTime(getPropertyPath(properties, startField), epochMs);
+    const end = getPropertyPath(properties, endField);
+    return start !== null && parseTime(end) !== null && parseTime(end, epochMs)! < start;
   }).length;
 }
 
