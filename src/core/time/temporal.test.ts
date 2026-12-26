@@ -154,6 +154,14 @@ describe('epoch milliseconds around 1970', () => {
     expect(detectTemporalConfig([0, 0, 0].map((time) => pt({ time })))).toBeUndefined();
   });
 
+  it('leave numbers alone that only look like years', () => {
+    // Weather balloons go up at 0000 and 1200; roads are measured in metres.
+    const soundings = [0, 1200, 0, 1200].map((time, i) => pt({ date: `2024-05-0${i + 1}`, time }));
+    expect(detectTemporalConfig(soundings)).toEqual({ startField: 'date' });
+    const roads = [0, 1000, 2000, 3000].map((start) => pt({ start, end: start + 1000 }));
+    expect(detectTemporalConfig(roads)).toBeUndefined();
+  });
+
   it('work for end fields and per-vertex times', () => {
     const events = [[2e8, 5e9], [FEB_1971, JAN_2020], [JAN_2020, JAN_2020 + 1]].map(([start, end]) => pt({ start, end }));
     expect(extentOf(events)).toEqual([2e8, JAN_2020 + 1]);
