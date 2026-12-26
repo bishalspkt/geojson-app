@@ -98,7 +98,6 @@ describe('POSTHOG_OPTIONS', () => {
       disable_external_dependency_loading: true,
       advanced_disable_flags: true,
       save_campaign_params: false,
-      mask_personal_data_properties: true,
     });
   });
 });

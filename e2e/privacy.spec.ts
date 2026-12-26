@@ -54,8 +54,9 @@ function bodyOf(request: Request): string {
   return body.startsWith('data=') ? Buffer.from(decodeURIComponent(body.slice(5)), 'base64').toString('utf8') : body;
 }
 
-/** Serve the build as geojson.app and collect what is sent to PostHog. */
-async function serve(page: Page) {
+/** Serve the build as geojson.app, with the security policy `vite preview` sends (if any), and collect what is sent to PostHog. */
+async function serve(page: Page, baseURL: string | undefined) {
+  const policy = (await page.request.get(baseURL!)).headers()['content-security-policy'];
   const sent: { url: string; body: string }[] = [];
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
@@ -63,7 +64,10 @@ async function serve(page: Page) {
   });
   await page.route('https://geojson.app/**', (route) => {
     const { pathname } = new URL(route.request().url());
-    return route.fulfill({ path: path.join(dist, pathname === '/' ? 'index.html' : pathname) });
+    return route.fulfill({
+      path: path.join(dist, pathname === '/' ? 'index.html' : pathname),
+      headers: policy ? { 'content-security-policy': policy } : {},
+    });
   });
   await page.route('https://data.example.com/**', (route) =>
     route.fulfill({ json: SECRET_DATA, headers: { 'access-control-allow-origin': '*' } }),
@@ -83,8 +87,14 @@ async function serve(page: Page) {
   return { sent, events, event: (name: string) => events().find((e) => e.event === name) };
 }
 
-test('analytics gets page views and events, but nothing about the data', async ({ page }) => {
-  const { sent, events, event } = await serve(page);
+/** Everything the page has kept in the browser, URL encoding undone. */
+async function storedIn(page: Page): Promise<string> {
+  const stored = await page.evaluate(() => JSON.stringify([document.cookie, { ...localStorage }, { ...sessionStorage }]));
+  return decodeURIComponent(decodeURIComponent(stored.replace(/%(?![0-9a-f]{2})/gi, '%25')).replace(/%(?![0-9a-f]{2})/gi, '%25'));
+}
+
+test('analytics gets page views and events, but nothing about the data', async ({ page, baseURL }) => {
+  const { sent, events, event } = await serve(page, baseURL);
   await page.goto(APP_URL);
   await expect(page).toHaveTitle(/SECRET-dataset/);
 
@@ -120,9 +130,9 @@ test('analytics gets page views and events, but nothing about the data', async (
   expect([...new Set(sent.map(({ url }) => new URL(url).pathname))]).toEqual(['/e/']);
 
   // Nor does the link stay behind in the browser.
-  const stored = await page.evaluate(() => JSON.stringify([document.cookie, { ...localStorage }, { ...sessionStorage }]));
+  const stored = await storedIn(page);
   expect(stored).toContain('ph_phc_browser_test');
-  expect(decodeURIComponent(decodeURIComponent(stored))).not.toMatch(/SECRET-(dataset|token|hash)/);
+  expect(stored).not.toContain('SECRET');
 
   const google = await page.evaluate(() => {
     const w = window as unknown as Record<string, unknown> & { dataLayer: ArrayLike<unknown>[] };
@@ -137,8 +147,27 @@ test('analytics gets page views and events, but nothing about the data', async (
   expect(google.optedOut).toBe(true);
 });
 
-test("an embed sends no Google Analytics, and nothing of the host page's data or address", async ({ page }) => {
-  const { sent, events, event } = await serve(page);
+test('no data link or referrer stays in the browser, not even from an older version', async ({ page, baseURL }) => {
+  const { events, event } = await serve(page, baseURL);
+  // What a version without these rules left behind: a cookie for a year, and a copy in localStorage.
+  await page.addInitScript((url) => {
+    const old = { distinct_id: 'returning-visitor', $initial_person_info: { r: 'https://old.example/SECRET-path?q=SECRET', u: url } };
+    if (document.cookie.includes('returning-visitor')) return;
+    document.cookie = `ph_phc_browser_test_posthog=${encodeURIComponent(JSON.stringify(old))}; path=/; max-age=31536000; secure`;
+    localStorage.setItem('ph_phc_browser_test_posthog', JSON.stringify({ ...old, $client_session_props: { sessionId: 'old', props: old.$initial_person_info } }));
+  }, APP_URL);
+  // A link pasted without encoding: its signature becomes a parameter of ours.
+  await page.goto(`https://geojson.app/?geojson=${SIGNED_DATA}&X-Amz-Credential=SECRET-id`, { referer: 'https://ref.example/SECRET-page?id=SECRET' });
+  await expect.poll(() => events().map((e) => e.event), { timeout: VITALS_TIMEOUT }).toContain('$pageview');
+
+  expect(event('$pageview')?.properties).toMatchObject({ distinct_id: 'returning-visitor', $referrer: 'https://ref.example' });
+  const stored = await storedIn(page);
+  expect(stored).toContain('returning-visitor');
+  expect(stored).not.toContain('SECRET');
+});
+
+test("an embed sends no Google Analytics, and nothing of the host page's data or address", async ({ page, baseURL }) => {
+  const { sent, events, event } = await serve(page, baseURL);
   await page.route('https://host.example/**', (route) =>
     route.fulfill({
       contentType: 'text/html',
