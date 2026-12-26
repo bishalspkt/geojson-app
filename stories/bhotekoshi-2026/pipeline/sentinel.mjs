@@ -102,7 +102,8 @@ function bandScaling(asset) {
 
 const tiffCache = new Map();
 async function openCog(href) {
-  if (!tiffCache.has(href)) tiffCache.set(href, fromUrl(href, { cacheSize: 2048 }));
+  // geotiff 3 only caches what it has downloaded when blockSize is set.
+  if (!tiffCache.has(href)) tiffCache.set(href, fromUrl(href, { blockSize: 65536, cacheSize: 2048 }));
   try {
     const tiff = await tiffCache.get(href);
     return await tiff.getImage();
