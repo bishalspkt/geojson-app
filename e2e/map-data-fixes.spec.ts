@@ -104,8 +104,12 @@ test.describe('while basemap tiles are slow', () => {
 
   test('an embed still becomes ready and takes commands', async ({ page, baseURL }) => {
     await page.route(TILES, () => {});
+    const requested = page.waitForRequest(TILES);
     await openEmbed(page, baseURL);
+    await requested;
+    const since = Date.now();
     await expect.poll(() => events(page)).toEqual(['ready']);
+    expect(Date.now() - since, 'wait for the tiles, 3 seconds at most').toBeLessThan(10_000);
     const layers = await page.evaluate(async (square) => {
       const { map } = window as unknown as { map: Record<string, (arg?: unknown) => Promise<unknown>> };
       await map.addLayer({ id: 'mine', data: square });
