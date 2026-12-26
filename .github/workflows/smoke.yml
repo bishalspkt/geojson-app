@@ -1,0 +1,46 @@
+name: Browser smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request: # any base, so stacked PRs are checked too
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - run: npm run build
+
+      # The production build in a real browser with every third party stubbed (e2e/).
+      # The limit is below the job's, so that the traces are kept when tests hang.
+      - run: npm run test:e2e
+        timeout-minutes: 12
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results
+          retention-days: 7

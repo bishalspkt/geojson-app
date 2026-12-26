@@ -28,3 +28,7 @@ dist-ssr
 # Story data pipelines (raw downloads + deps)
 stories/*/pipeline/node_modules
 stories/*/pipeline/.cache
+
+# Playwright
+test-results
+playwright-report
