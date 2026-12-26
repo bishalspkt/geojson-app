@@ -51,6 +51,7 @@ describe('buildEmbedUrl', () => {
     const url = new URL('https://cdn.example/story.json') as unknown as string;
     const params = new URL(buildEmbedUrl({ element: '#map', geojson: url, story: url }, 'https://geojson.app', 'https://host.example/')).searchParams;
     expect([params.get('geojson'), params.get('story')]).toEqual(['https://cdn.example/story.json', 'https://cdn.example/story.json']);
+    expect(resolveStoryOnHost(url, 'https://host.example/')).toBe('https://cdn.example/story.json');
     expect(resolveStoryOnHost(undefined as unknown as string, 'https://host.example/')).toBeUndefined();
   });
 

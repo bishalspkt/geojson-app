@@ -131,7 +131,7 @@ describe('epoch milliseconds around 1970', () => {
   });
 
   it('treat 0 and -1 as "no time", not as 1970', () => {
-    const cfg = detectTemporalConfig([pt({ time: 0 }), ...Array.from({ length: 20 }, (_, i) => pt({ time: JAN_2020 + i }))]);
+    const cfg = detectTemporalConfig([pt({ time: 0 }), ...Array.from({ length: 20 }, (_, i) => pt({ time: FEB_1971 + i }))]);
     expect(cfg).toEqual({ startField: 'time', epochMs: true });
     expect(featureInterval(pt({ time: 0 }), cfg!)).toBeNull();
     expect(featureInterval(pt({ time: -1 }), cfg!)).toBeNull();
@@ -152,6 +152,17 @@ describe('epoch milliseconds around 1970', () => {
     expect(extentOf(open)).toEqual([start * 1000, 32_503_680_000_000]);
     const mixed = [pt({ start, end: (start + 60) * 1000 }), pt({ start: start + 1, end: (start + 90) * 1000 })];
     expect(extentOf(mixed)).toEqual([start * 1000, (start + 90) * 1000]);
+    const oneField = [pt({ time: start }), pt({ time: start + 1 }), pt({ time: 32_503_680_000 })];
+    expect(extentOf(oneField)).toEqual([start * 1000, 32_503_680_000_000]);
+    const mostlyOpen = [start + 60, 32_503_680_000, 32_503_680_000].map((end) => pt({ start: '2024-08-30', end }));
+    expect(extentOf(mostlyOpen)).toEqual([Date.UTC(2024, 7, 30), 32_503_680_000_000]);
+  });
+
+  it('do not turn a stray value in seconds, or a stray small number, into 1970', () => {
+    const DAY = 86_400_000;
+    const recent = Array.from({ length: 19 }, (_, i) => pt({ time: JAN_2020 + i * DAY }));
+    expect(extentOf([...recent, pt({ time: (JAN_2020 + 19 * DAY) / 1000 })])).toEqual([JAN_2020, JAN_2020 + 19 * DAY]);
+    expect(extentOf([...recent, pt({ time: 5 })])).toEqual([JAN_2020, JAN_2020 + 18 * DAY]);
   });
 
   it('leave seconds and years alone', () => {

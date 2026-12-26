@@ -19,12 +19,26 @@ let started = 0;
 /** The newest import that reached the map: older ones still loading must not replace it. */
 let applied = 0;
 
+/** Resolves as soon as no story is opening. */
+function storySettled(): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (useStoryStore.getState().status === 'loading') return;
+      stop();
+      resolve();
+    };
+    const stop = useStoryStore.subscribe(check);
+    check();
+  });
+}
+
 /**
  * The user importing data from the UI (file picker, drop, link, demo):
  * replaces what's on the map — an open story included — shows the layers
  * panel, and records the import. The map is only touched once the data has
  * loaded and proved valid. Resolves to null when a newer import or story took
- * its place in the meantime, even if it failed: nobody is waiting for it.
+ * its place in the meantime, even if it failed: nobody is waiting for it. A
+ * story that is still opening may yet fail, so the import waits to know.
  */
 export async function importData(
   input: SourceInput,
@@ -32,22 +46,23 @@ export async function importData(
 ): Promise<IngestResult | null> {
   const seq = ++started;
   const before = useStoryStore.getState();
-  const superseded = () => {
-    const now = useStoryStore.getState();
-    // One that failed to open doesn't count: the story that was open is still there.
-    const storyTookOver = now.loadsStarted !== before.loadsStarted && (now.status === 'loading' || (now.status === 'ready' && now.story !== before.story));
-    return seq < applied || storyTookOver;
-  };
 
-  let data: LoadedData;
+  let data: LoadedData | undefined;
+  let failure: unknown;
   try {
     const loaded = await loadSource(input);
     data = { ...loaded, collection: toFeatureCollection(loaded.collection) };
   } catch (err) {
-    if (superseded()) return null;
-    throw err;
+    failure = err;
   }
-  if (superseded()) return null;
+
+  const storyTried = () => useStoryStore.getState().loadsStarted !== before.loadsStarted;
+  if (storyTried()) await storySettled();
+  const { status, story } = useStoryStore.getState();
+  // One that failed to open doesn't count: the story that was open is still there.
+  const storyTookOver = storyTried() && status === 'ready' && story !== before.story;
+  if (seq < applied || storyTookOver) return null;
+  if (!data) throw failure;
   applied = seq;
 
   if (useStoryStore.getState().status !== 'idle') await closeStory();
