@@ -38,7 +38,7 @@ export interface DataLayer {
    * Used by the embed SDK's addLayer({ paint }) API.
    */
   paint?: Record<string, unknown>;
-  /** Timeline participation (auto-detected at ingest or set by a story/SDK caller). */
+  /** Timeline participation (auto-detected at ingest or set by a story). */
   temporal?: TemporalConfig;
   /** Alternate renderings: labels, heatmap. */
   display?: LayerDisplay;

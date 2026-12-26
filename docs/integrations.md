@@ -24,14 +24,14 @@ Because the layers-first store is the single source of truth, anything a transpo
 
 ## Transport 1: URL parameters (one-shot)
 
-The simplest integration is a link. All parameters work on `https://geojson.app/?…`:
+The simplest integration is a link: `https://geojson.app/?…`. Without `embed=1`, only `geojson`, `story` and `chapter` are read:
 
 | Param | Example | Notes |
 |---|---|---|
 | `geojson` | `?geojson=https://…/data.geojson` | Loads and auto-fits. Works with or without `embed=1`. CORS required. |
 | `embed=1` | | Switches to embed chrome. |
-| `center`, `zoom` | `?center=85.3,27.7&zoom=11` | Initial camera. |
-| `theme`, `projection` | `?theme=dark&projection=globe` | Appearance. |
+| `center`, `zoom` | `?embed=1&center=85.3,27.7&zoom=11` | Initial camera. |
+| `theme`, `projection` | `?embed=1&theme=dark&projection=globe` | Appearance. |
 | `interactive`, `chrome`, `attribution` | | Embed behavior — see `docs/developers-api.md`. |
 | `story`, `chapter` | `?story=bhotekoshi-2026&chapter=syabrubesi` | Opens a [story](stories.md) (additive): a built-in story's name, or a story document URL. Works with or without `embed=1`. |
 
@@ -63,7 +63,7 @@ This shape needs no session plumbing because it targets the **URL transport**.
 **Shape B — live session bridge (the end state):** the agent drives a map the user is looking at.
 
 1. The user opens `https://geojson.app/?session=<id>` (or an embed with `session`).
-2. The app connects to a lightweight relay — a **Cloudflare Durable Object** (fits the existing Cloudflare-only operational model; one DO per session, hibernates when idle, ~zero cost).
+2. The app connects to a lightweight relay — a **Cloudflare Durable Object** (fits next to the tile worker, which already runs on Cloudflare; one DO per session, hibernates when idle, ~zero cost).
 3. The MCP server exposes the command surface as tools (`map_fly_to`, `map_set_geojson`, `map_add_layer`, `map_list_layers`, …). Each tool call posts `{method, args}` to the relay; the open tab executes it via the same `executeCommand` and returns the result.
 4. Events (`click`, `moveend`) stream back through the relay so agents can *react* to what the user does — "the user clicked feature X; explain it."
 
@@ -88,6 +88,6 @@ Shape A can be built any time as a standalone `mcp/` package (`@geojson.app/mcp`
 
 1. **Add capability in `commands.ts` + `executor.ts` first**, then expose it per transport. Never implement a feature inside a single transport.
 2. Additions to protocol v1 must be additive (new methods/events). Changing an existing shape means `v: 2` alongside v1 support.
-3. Update `docs/developers-api.md` in the same PR that adds a command.
+3. Update `docs/developers-api.md` and `public/llms.txt` in the same PR that adds a command (`docs-contract.test.ts` checks that both name it).
 4. Keep `embed.js` dependency-free and under ~6 kB gzipped — it's on other people's pages.
 5. Transports validate and translate; they never reach into MapLibre or the stores directly (the executor does).

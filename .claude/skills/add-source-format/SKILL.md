@@ -5,7 +5,7 @@ description: Add support for a new geo data format (CSV, GPX, KML, TopoJSON, WKT
 
 # Add a data-source format
 
-Source providers convert input into a `FeatureCollection`. One registration makes the format work in every ingestion path: file picker, drag & drop, `?geojson=` URLs, paste, and the embed SDK.
+Source providers convert input into a `FeatureCollection`. A provider covers the input kinds its `canHandle` accepts: `file` (file picker, drag & drop), `url` (pasted links, `?geojson=`, the SDK's `geojson` option), `text`, and `data` (`setGeoJSON`, `addLayer`).
 
 ## Steps
 
@@ -27,7 +27,7 @@ export const <format>FileProvider: SourceProvider = {
 };
 ```
 
-- `SourceInput` kinds: `file`, `url`, `text`, `data`. Implement each kind the format sensibly supports (a URL variant usually mirrors the file variant).
+- Implement each kind the format sensibly supports (a URL variant usually mirrors the file variant).
 - The parser must return a spec-valid `FeatureCollection`; throw `Error` with a human-readable message on bad input (surfaced to the caller / SDK error event).
 - Keep parsers dependency-light. If a parsing library is genuinely needed, prefer small, tree-shakeable ones and note the bundle impact in the PR.
 
@@ -37,14 +37,18 @@ export const <format>FileProvider: SourceProvider = {
 registerSourceProvider(<format>FileProvider);
 ```
 
-Order matters: providers are matched first-`canHandle`-wins. File-extension matchers are safe anywhere, but URL matchers must be registered BEFORE `geojsonUrlProvider` (which accepts any `url` input) and sniff the extension.
+Order matters: providers are matched first-`canHandle`-wins. File-extension matchers are safe anywhere, but `url`, `text` and `data` matchers must be registered BEFORE the GeoJSON ones (which accept any input of that kind) and check that the input is theirs.
 
-3. **Constraints**: respect the 25 MB file cap (`MAX_FILE_SIZE_BYTES` in `builtin/geojson.ts`) unless there's a reason not to.
+3. **File picker**: add the extension to `accept` in `src/features/controls/panels/UploadPanel.tsx` and to the "use a … file" message in `importErrorMessage` (`src/features/controls/import-data.ts`).
 
-4. **Analytics**: if a UI surface triggers this ingestion, capture `geojson_uploaded` with a distinct `source` value (see `UploadPanel.tsx`).
+4. **Constraints**: respect the 25 MB file cap (`MAX_FILE_SIZE_BYTES` in `builtin/geojson.ts`) unless there's a reason not to.
+
+5. **Analytics**: `importData()` (`src/features/controls/import-data.ts`) records `geojson_uploaded`; a new UI surface calls it with its own `source` value (`ImportSource`).
+
+6. **Tests**: parsing and `canHandle` go in a `*.test.ts` next to the provider.
 
 ## Verify
 
-- `npm run build && npm run lint`.
+- `npm run lint && npm test && npm run build`.
 - Dev server: drag-drop a sample file of the new format → features render, camera fits, layer named after the file, Layers panel lists it.
-- Malformed file → graceful console error, no crash.
+- Malformed file → a readable message (a toast after a drop, inline in the Import panel), no crash.

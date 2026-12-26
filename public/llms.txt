@@ -6,13 +6,13 @@ geojson.app runs entirely in the browser. Data you open by URL is fetched by the
 
 ## Open data with a link
 
-Every parameter works on `https://geojson.app/?…`. Parameter names are a frozen v1 contract.
+Parameters go on `https://geojson.app/?…`. Parameter names are a frozen v1 contract. `geojson`, `story` and `chapter` work on their own; the others need `embed=1`, which switches to the embed view.
 
 - `geojson=<url>`: load a GeoJSON `Feature` or `FeatureCollection` and fit the map to it. Example: `https://geojson.app/?geojson=https://example.com/data.geojson`
-- `center=<lng>,<lat>` and `zoom=<0–22>`: initial camera. Example: `?center=85.3,27.7&zoom=11`
+- `center=<lng>,<lat>` and `zoom=<0–22>`: initial camera. Example: `?embed=1&center=85.3,27.7&zoom=11`
 - `theme=light|dark|white|grayscale|black` and `projection=mercator|globe`: appearance
 - `story=<name-or-url>` and `chapter=<index-or-id>`: open a guided map story. Example: `?story=bhotekoshi-2026`
-- `embed=1`, `chrome=full|minimal|none`, `interactive=true|false`, `attribution=visible|compact`: embed behaviour
+- `chrome=full|minimal|none`, `interactive=true|false`, `attribution=visible|compact`: what the embed shows and allows
 
 ## Embed and drive a live map
 

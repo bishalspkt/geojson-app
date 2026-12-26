@@ -74,6 +74,8 @@ function vercelHeaders(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  // The tile server answers localhost on this port only (docs/deployment.md).
+  preview: { port: 5173 },
   plugins: [react(), maplibreVendor(), vercelHeaders()],
   define: {
     __MAPLIBRE_WORKER_DEV__: JSON.stringify('/node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs'),

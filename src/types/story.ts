@@ -37,7 +37,7 @@ export interface StoryGeoJsonLayer {
   url: string;
   paint?: Record<string, unknown>;
   display?: LayerDisplay;
-  /** Explicit timeline config, or false to disable auto-detection. */
+  /** Timeline config. Without it the layer is not on the timeline: story layers aren't scanned for times. */
   temporal?: TemporalConfig | false;
   legend?: LegendSpec;
   attribution?: string;

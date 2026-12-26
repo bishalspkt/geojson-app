@@ -2,7 +2,7 @@
 
 A **story** is a JSON document that bundles data layers and imagery with an ordered list of **chapters**. Each chapter moves the camera (optionally in 3D over terrain), decides which layers are visible, and can play the timeline, animate tracks, and open a before/after swipe comparison. Stories are how geojson.app presents analysis: the [Bhote Koshi–Trishuli 2026 story](../public/stories/bhotekoshi-2026/story.json) is the reference example, and its build pipeline lives in [`stories/bhotekoshi-2026/`](../stories/bhotekoshi-2026/).
 
-Everything stays static and cheap: a story is a JSON file plus GeoJSON and images served from any static host (Cloudflare Pages for the built-in ones). Satellite imagery can stream directly from keyless public services (NASA GIBS) or, at full resolution, from cloud-optimised GeoTIFFs in open buckets (Vantor/Maxar Open Data, Planet on Source Cooperative, OpenAerialMap) — nothing is re-hosted.
+Everything stays static and cheap: a story is a JSON file plus GeoJSON and images served from any static host (Vercel for the built-in ones). Satellite imagery can stream directly from keyless public services (NASA GIBS) or, at full resolution, from cloud-optimised GeoTIFFs in open buckets (Vantor/Maxar Open Data, Planet on Source Cooperative, OpenAerialMap) — nothing is re-hosted.
 
 ## Opening a story
 
@@ -25,7 +25,7 @@ A bare name (letters, digits, `-`, `_`) is a built-in story: `bhotekoshi-2026` �
   "theme": "light",                       // basemap theme while the story is open
   "timeZone": "Asia/Kathmandu",           // optional: all times (timeline, captions, tooltips) in this zone, labelled NPT
   "credits": [{ "label": "BIPAD, Government of Nepal", "url": "https://bipadportal.gov.np" }],
-  "layers": [ /* StoryLayer[] — loaded once, hidden until a chapter shows them */ ],
+  "layers": [ /* StoryLayer[] — each loaded once, shortly before a chapter shows it */ ],
   "chapters": [ /* StoryChapter[] */ ]
 }
 ```
@@ -118,7 +118,7 @@ Two kinds. Ids are story-local (`[A-Za-z0-9_-]+`); in the app they become `story
 
 ## Time in data (any layer, not just stories)
 
-The timeline works with ordinary GeoJSON. At import, layers are scanned for common time properties (`time`, `timestamp`, `datetime`, `date`, `start`/`end`, …); stories and SDK callers can set the config explicitly:
+The timeline works with ordinary GeoJSON. Imported files and links, `setGeoJSON` and `addLayer` data are scanned for common time properties (`time`, `timestamp`, `datetime`, `date`, `start`/`end`, …). Story layers are not scanned: they join the timeline only through their `temporal` key:
 
 | `temporal` key | Meaning |
 |---|---|
@@ -138,6 +138,6 @@ Keep raw downloads and processing out of `public/`: put a pipeline next to the s
 
 Readers may be on low-end phones, so a story only costs what the current chapter shows:
 
-- **Data layers load on demand**: the opening chapter's layers before it opens, the next chapter's right after, then more as the reader moves. A layer no chapter uses is never downloaded (SDK callers can still pass `waitForAll`).
+- **Data layers load on demand**: the opening chapter's layers before it opens, the next chapter's right after, then more as the reader moves. A layer no chapter uses is never downloaded.
 - **Only visible layers are on the map**: a hidden layer isn't tiled or uploaded to the GPU; once it has stayed hidden for 15 s its map sources are freed (showing it again sooner is instant). Imagery is only added while visible.
 - Keep individual GeoJSON files small (simplify, round coordinates to 5–6 decimals, drop unused properties); a layer shown in one chapter is still parsed in full.

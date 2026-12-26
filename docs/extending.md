@@ -1,6 +1,6 @@
 # Extending geojson.app
 
-The app is built around four registries. Built-in features register through them at bootstrap (`registerBuiltinExtensions()` in `src/extensions/index.ts`); your extension calls the same functions. Nothing in `core/`, `state/`, or `app/` needs editing for the changes below.
+The app is built around five registries: panels, context-menu actions, source providers, tools and imagery presets. Built-in features register through them at bootstrap (`registerBuiltinExtensions()` in `src/extensions/index.ts`); your extension calls the same functions. Apart from a tool that draws its own overlay, nothing in `core/`, `state/`, or `app/` needs editing for the changes below.
 
 ## 1. Add a control-bar panel
 
@@ -63,7 +63,7 @@ The context (`ctx`) is pure data: `{ feature, lngLat, isEmbed }`. Reach stores d
 
 ## 3. Add a data format (source provider)
 
-Source providers turn input (file, URL, pasted text, raw data) into a `FeatureCollection`. Registering one makes the format work everywhere ingestion happens — file picker, drag-drop, URL params, embed SDK.
+Source providers turn input into a `FeatureCollection`. Input comes in four kinds: `file` (file picker, drag and drop), `url` (pasted links, `?geojson=`, the SDK's `geojson` option, story layers), `text`, and `data` (`setGeoJSON`, `addLayer`). A provider covers the kinds its `canHandle` accepts.
 
 ```ts
 import { registerSourceProvider, SourceProvider } from '@/extensions/sources/registry';
@@ -81,7 +81,11 @@ const csvProvider: SourceProvider = {
 registerSourceProvider(csvProvider);
 ```
 
-Providers are checked in registration order; the first `canHandle` match wins. Use `ingest(input, opts)` from the same module to trigger the full pipeline (load → layer → camera fit).
+Providers are checked in registration order; the first `canHandle` match wins. The built-in GeoJSON providers accept every `url`, `text` and `data` input, so a provider for one of those kinds has to be registered before them (in `src/extensions/index.ts`).
+
+The file picker only offers the types in its `accept` attribute (`src/features/controls/panels/UploadPanel.tsx`), and the message for unsupported files names the supported ones (`importErrorMessage` in `src/features/controls/import-data.ts`): add the new extension to both.
+
+Use `ingest(input, opts)` from the registry module to trigger the full pipeline (load → layer → camera fit).
 
 ## 4. Add an interactive tool
 
@@ -105,7 +109,7 @@ registerTool(inspectTool);
 useToolsStore.getState().setActiveTool('inspect');
 ```
 
-Give the tool UI (a panel or button) that sets/unsets it; the measure panel + `panel-policy.ts` show the pattern for pairing a tool with a panel.
+If the tool draws on the map, it also needs an overlay in the engine: see step 4 of the [add-map-tool skill](../.claude/skills/add-map-tool/SKILL.md). Give the tool UI (a panel or button) that sets/unsets it; the measure panel + `panel-policy.ts` show the pattern for pairing a tool with a panel.
 
 ## 5. Add an external command (SDK / agents)
 
@@ -114,13 +118,13 @@ Capabilities exposed to embed hosts and agents live in one place:
 1. Add the command name + arg/result types to `src/integrations/commands.ts`.
 2. Implement it in `src/integrations/executor.ts` (validate args, mutate stores / read map).
 3. Add the convenience method to `src/integrations/embed/sdk.ts`.
-4. Document it in `docs/developers-api.md`.
+4. Document it in `docs/developers-api.md` and add its name to `public/llms.txt` (`docs-contract.test.ts` checks both).
 
 The postMessage bridge picks it up automatically (it routes any known command name). Additions are backward-compatible; never change an existing v1 shape — see the versioning rules in `docs/integrations.md`.
 
 ## 6. Add an imagery preset
 
-Presets appear in the layers panel's **Imagery → Add** menu. A preset turns an optional date into an imagery-store input — any keyless, CORS-enabled XYZ source works.
+Presets appear in the layers panel's **Add imagery** menu. A preset turns an optional date into an imagery-store input — any keyless, CORS-enabled XYZ source works.
 
 ```ts
 import { registerImageryPreset } from '@/extensions/imagery/registry';
@@ -146,7 +150,7 @@ A story is data, not code: a JSON document plus the GeoJSON/images it references
 
 ## Ground rules
 
-- **Never hand-write MapLibre source/layer id strings** — mint them in `src/core/layers/ids.ts` (`gj:`/`sys:` namespaces).
+- **Never hand-write MapLibre source/layer id strings** — mint them in `src/core/layers/ids.ts` (`gj:`/`img:`/`sys:` namespaces).
 - **Features are addressed by `_fid` only** — no positional indices.
 - **`core/` stays React-free; `state/` stays MapLibre-free.**
 - Analytics (`track()` from `@/lib/analytics`) belongs in UI/actions, never in `core/`.

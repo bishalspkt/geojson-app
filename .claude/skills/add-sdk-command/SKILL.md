@@ -20,18 +20,18 @@ One capability = one command, implemented once, exposed per transport. Protocol 
 
 3. **SDK method** — `src/integrations/embed/sdk.ts`:
    - Add to the `EmbedInstance` type and the instance literal in `createEmbed`:
-     `myMethod: (args) => controller.call('myMethod', { ...args }).then(() => undefined)` (or typed `controller.call<Result>(…)` for getters).
+     `myMethod: (args) => controller.call<void>('myMethod', args)` (or `controller.call<Result>(…)` for getters).
    - `embed.js` must stay dependency-free; check the built size stays ~2 kB gzipped (`npm run build:embed` reports it).
 
-4. **Docs** — `docs/developers-api.md` (and `docs/embed.md` if the method is user-facing):
-   - Method reference entry (args table + example) and the method list under "postMessage Protocol".
+4. **Docs** — `docs/developers-api.md` and the method list in `public/llms.txt` (`src/integrations/docs-contract.test.ts` fails if either lacks the name):
+   - Method reference entry (args table + example), the `EmbedInstance` block, the method list under "postMessage Protocol" and the block under "TypeScript Types".
    - Mark it "Additive to protocol v1."
 
 5. The postMessage bridge (`src/integrations/embed/bridge.ts`) needs **no changes** — it routes every name in `COMMAND_NAMES` automatically. A future MCP server picks it up from `commands.ts` the same way.
 
 ## Verify
 
-- `npm run build && npm run lint`.
+- `npm run lint && npm test && npm run build` (add cases to `src/integrations/executor.test.ts`).
 - Protocol round-trip from the browser console on a page embedding the local build:
 
 ```js
