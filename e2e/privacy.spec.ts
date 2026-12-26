@@ -166,6 +166,20 @@ test('no data link or referrer stays in the browser, not even from an older vers
   expect(stored).not.toContain('SECRET');
 });
 
+test('stored links are cleaned even when PostHog sends nothing', async ({ page, baseURL }) => {
+  const { sent } = await serve(page, baseURL);
+  await page.addInitScript((url) => {
+    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Googlebot/2.1' }); // PostHog ignores bots
+    if (localStorage.length) return;
+    localStorage.setItem('ph_phc_browser_test_posthog', JSON.stringify({ distinct_id: 'bot', $initial_person_info: { r: '$direct', u: url } }));
+  }, APP_URL);
+  await page.goto(APP_URL);
+  expect(await storedIn(page)).toContain('SECRET');
+  await expect.poll(() => storedIn(page), { timeout: VITALS_TIMEOUT }).not.toContain('SECRET');
+  expect(await storedIn(page)).toContain('https://geojson.app/');
+  expect(sent).toEqual([]);
+});
+
 test("an embed sends no Google Analytics, and nothing of the host page's data or address", async ({ page, baseURL }) => {
   const { sent, events, event } = await serve(page, baseURL);
   await page.route('https://host.example/**', (route) =>
