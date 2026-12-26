@@ -155,9 +155,19 @@ describe('epoch milliseconds around 1970', () => {
     const year2500 = Date.UTC(2500, 0, 1);
     const oneField = [pt({ time: start }), pt({ time: start + 1 }), pt({ time: year2500 / 1000 })];
     expect(extentOf(oneField)).toEqual([start * 1000, year2500]);
-    for (const ends of [[start + 60, 32_503_680_000, 32_503_680_000], [32_503_680_000, 32_503_680_000]]) {
-      const mostlyOpen = ends.map((end) => pt({ start: '2024-08-30', end }));
-      expect(extentOf(mostlyOpen)).toEqual([Date.UTC(2024, 7, 30), 32_503_680_000_000]);
+    for (const open of [Date.UTC(3000, 0, 1), Date.UTC(2999, 11, 31), year2500].map((ms) => ms / 1000)) {
+      for (const ends of [[start + 60, open, open], [open, open]]) {
+        const mostlyOpen = ends.map((end) => pt({ start: '2024-08-30', end }));
+        expect(extentOf(mostlyOpen)).toEqual([Date.UTC(2024, 7, 30), open * 1000]);
+      }
+    }
+    // The same in milliseconds doesn't make recent data reach back to 1970.
+    const forever = Date.UTC(9999, 11, 31);
+    const recent = [JAN_2020 / 1000, JAN_2020 + 1e9, JAN_2020 + 2e9].map((time) => pt({ start: time, end: forever }));
+    for (const end of [JAN_2020 + 4e9, (JAN_2020 + 4e9) / 1000]) {
+      const cfg = detectTemporalConfig([...recent, pt({ start: JAN_2020 + 3e9, end })])!;
+      expect(featureInterval(recent[0], cfg)).toEqual([JAN_2020, forever]);
+      expect(featureInterval(pt({ start: JAN_2020 + 3e9, end }), cfg)).toEqual([JAN_2020 + 3e9, JAN_2020 + 4e9]);
     }
   });
 
@@ -171,6 +181,11 @@ describe('epoch milliseconds around 1970', () => {
         expect(featureInterval(pt({ time: times[0] }), cfg)?.[0]).toBe(times[0]);
       }
     }
+    // However many features share a date, or vertices a track.
+    const decades = [1970, 1980, 1990, 2000, 2010].map((year) => Date.UTC(year, 2, 1));
+    expect(extentOf(decades.flatMap((time) => Array.from({ length: 6 }, () => pt({ time }))))).toEqual([decades[0], decades[4]]);
+    const storms = decades.map((t) => line([[0, 0], [1, 0], [2, 0], [3, 0]], { coordTimes: [t, t + 1e7, t + 2e7, t + 3e7] }));
+    expect(extentOf(storms)).toEqual([decades[0], decades[4] + 3e7]);
     // A date before 1970 settles it, however recent the rest is.
     const old = ['1969-12-01', '2015-04-25', '2015-05-12'].map((date) => Date.parse(date));
     expect(extentOf(old.map((time) => pt({ time })))).toEqual([old[0], old[2]]);
