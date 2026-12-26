@@ -34,7 +34,9 @@ jobs:
       - run: npm run build
 
       # The production build in a real browser with every third party stubbed (e2e/).
+      # The limit is below the job's, so that the traces are kept when tests hang.
       - run: npm run test:e2e
+        timeout-minutes: 12
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

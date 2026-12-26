@@ -1,4 +1,5 @@
 import { closeMenu, colourAt, expect, REMOTE_DATA_URL, rightClickMapCentre, SQUARE, test, WATER } from './fixtures';
+import { SLOW } from './slow';
 
 const layersButton = /^Layers/;
 
@@ -85,7 +86,7 @@ test('lists, hides and shows a layer from the Layers panel', async ({ page }) =>
     const hits = await page.getByRole('menuitem', { name: 'Zoom to Feature' }).count();
     await closeMenu(page);
     expect(hits).toBe(0);
-  }).toPass({ timeout: 20_000 });
+  }).toPass({ timeout: 20_000 * SLOW });
   await panel.getByRole('button', { name: 'Show feature' }).click();
   await rightClickMapCentre(page, 'Zoom to Feature');
 });
