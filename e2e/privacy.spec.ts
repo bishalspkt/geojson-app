@@ -147,15 +147,18 @@ test('analytics gets page views and events, but nothing about the data', async (
   expect(google.optedOut).toBe(true);
 });
 
-test('no data link or referrer stays in the browser, not even from an older version', async ({ page, baseURL }) => {
-  const { events, event } = await serve(page, baseURL);
-  // What a version without these rules left behind: a cookie for a year, and a copy in localStorage.
-  await page.addInitScript((url) => {
+/** What a version without these rules left behind: a cookie for a year, and a copy in localStorage. */
+const leaveOldLinks = (page: Page) =>
+  page.addInitScript((url) => {
+    if (document.cookie) return; // a later page of the same visit
     const old = { distinct_id: 'returning-visitor', $initial_person_info: { r: 'https://old.example/SECRET-path?q=SECRET', u: url } };
-    if (document.cookie.includes('returning-visitor')) return;
     document.cookie = `ph_phc_browser_test_posthog=${encodeURIComponent(JSON.stringify(old))}; path=/; max-age=31536000; secure`;
     localStorage.setItem('ph_phc_browser_test_posthog', JSON.stringify({ ...old, $client_session_props: { sessionId: 'old', props: old.$initial_person_info } }));
   }, APP_URL);
+
+test('no data link or referrer stays in the browser, not even from an older version', async ({ page, baseURL }) => {
+  const { events, event } = await serve(page, baseURL);
+  await leaveOldLinks(page);
   // A link pasted without encoding: its signature becomes a parameter of ours.
   await page.goto(`https://geojson.app/?geojson=${SIGNED_DATA}&X-Amz-Credential=SECRET-id`, { referer: 'https://ref.example/SECRET-page?id=SECRET' });
   await expect.poll(() => events().map((e) => e.event), { timeout: VITALS_TIMEOUT }).toContain('$pageview');
@@ -166,19 +169,22 @@ test('no data link or referrer stays in the browser, not even from an older vers
   expect(stored).not.toContain('SECRET');
 });
 
-test('stored links are cleaned even when PostHog sends nothing', async ({ page, baseURL }) => {
-  const { sent } = await serve(page, baseURL);
-  await page.addInitScript((url) => {
-    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => 'Googlebot/2.1' }); // PostHog ignores bots
-    if (localStorage.length) return;
-    localStorage.setItem('ph_phc_browser_test_posthog', JSON.stringify({ distinct_id: 'bot', $initial_person_info: { r: '$direct', u: url } }));
-  }, APP_URL);
-  await page.goto(APP_URL);
-  expect(await storedIn(page)).toContain('SECRET');
-  await expect.poll(() => storedIn(page), { timeout: VITALS_TIMEOUT }).not.toContain('SECRET');
-  expect(await storedIn(page)).toContain('https://geojson.app/');
-  expect(sent).toEqual([]);
-});
+// PostHog drops a bot's events, and holds back the page view of a tab nobody has looked at yet.
+for (const [visitor, property, value] of [['a bot', 'userAgent', 'Googlebot/2.1'], ['a hidden tab', 'visibilityState', 'hidden']]) {
+  test(`stored links are cleaned even when PostHog sends nothing, for ${visitor}`, async ({ page, baseURL }) => {
+    const { sent } = await serve(page, baseURL);
+    await page.addInitScript(
+      ([name, fake]) => Object.defineProperty(name in document ? Document.prototype : Navigator.prototype, name, { get: () => fake }),
+      [property, value],
+    );
+    await leaveOldLinks(page);
+    await page.goto(APP_URL, { waitUntil: 'commit' });
+    expect(await storedIn(page)).toContain('SECRET');
+    await expect.poll(() => storedIn(page), { timeout: VITALS_TIMEOUT }).not.toContain('SECRET');
+    expect(await storedIn(page)).toContain('returning-visitor');
+    expect(sent).toEqual([]);
+  });
+}
 
 test("an embed sends no Google Analytics, and nothing of the host page's data or address", async ({ page, baseURL }) => {
   const { sent, events, event } = await serve(page, baseURL);
